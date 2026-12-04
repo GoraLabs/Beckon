@@ -18,6 +18,7 @@ Mark a check done only after watching it pass on real hardware.
 - [ ] Stage 4: with "Use as input" only, the input switches to the headphone and the output stays where it was; with "Use as output" only, the reverse.
 - [ ] Stage 4: record how long the headphone's input and output audio devices take to appear after the connection, and whether both appear within the 10 s limit. If the microphone comes later than that, note it, so the limit can be changed.
 - [ ] Stage 4: with "Leave unchanged", a call-back does not change the default input or output.
+- [ ] Stage 5: the release build from `scripts/release.sh`, unzipped to a fresh folder and approved, calls back a disconnected favourite headphone and shows it connected. Record how long it takes.
 
 ## Owner checks
 

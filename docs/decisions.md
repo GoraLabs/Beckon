@@ -53,3 +53,7 @@ The user records the hotkey in settings, so nothing clashes out of the box. Acce
 ## 13. Headphone proof may be deferred when no headphones are near the Mac (2026-12-03)
 
 The owner is not always at the development Mac with headphones. When the owner has said none are available, a stage may merge with its headphone checks deferred, as `AGENTS.md` describes. The owner says when headphones are available again, and Stage 6 of the roadmap then runs every deferred check. The owner's other Bluetooth devices (keyboard, mouse, trackpad) may be read but not disconnected.
+
+## 14. Not sandboxed (2026-12-03)
+
+The owner left this to the Stage 5 agent: "pick the simpler option that works". Beckon is not sandboxed. The App Sandbox is required only for the Mac App Store, which is not planned, and every build so far has run without it. Sandboxing would add entitlements for Bluetooth and audio devices and a new round of checks on whether IOBluetooth connections, Carbon hotkeys and changing the default sound devices still work inside it, with nothing gained for a download from GitHub. Settles open question 1.

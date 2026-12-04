@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Stage 4 built audio routing. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Stage 4 built audio routing. Stage 5 built the release build and the icons. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -47,14 +47,14 @@ State changes come from system notifications. Nothing polls.
 - Bluetooth permission: the app declares a Bluetooth usage description and the system asks once.
 - No Accessibility, microphone, network or notification permission in the first version.
 - Menu bar only: the app is marked as an agent app so it has no Dock icon.
-- Sandbox: undecided, see `docs/planning/open-questions.md`.
+- Sandbox: none (decision 14). The release build has no entitlements at all.
 
 ## Resource budget
 
 | Measure | Target |
 | --- | --- |
 | CPU while idle | 0% |
-| Memory while idle | Under 40 MB, measured in Stage 5 |
+| Memory while idle | Under 40 MB physical footprint. Stage 5 measured 21 MB after launch, 43 MB once the settings window had been opened |
 | Wake-ups | Only on a click, a hotkey or a system Bluetooth or audio notification |
 | Network | None |
 
@@ -96,7 +96,7 @@ Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachabl
 
 **Menu bar.** On macOS 27 the status item is drawn by the system, not in the app's own windows, so it does not appear in the app's accessibility tree. The icon and menu were checked by running the app and looking at them.
 
-**Idle cost.** After the failed attempt the app sat at 0.0% CPU. Memory was about 87 MB resident with the menu built once, over the 40 MB target; Stage 5 measures and works on that.
+**Idle cost.** After the failed attempt the app sat at 0.0% CPU. Memory was about 87 MB resident with the menu built once, over the 40 MB target; Stage 5 measured it properly (see below).
 
 ## What Stage 2 learned
 
@@ -145,7 +145,7 @@ A shortcut that another app or macOS holds also never reaches the recorder, beca
 
 **Hotkey timing.** With Finder focused, pressing the primary hotkey started the connect within the same second, and the icon showed connecting. The headphone did not answer and the call-back ended as timed out after about 32 s, as in Stage 2.
 
-**Menu bar icon after launch.** On this Mac the icon took up to about 35 s to appear after a relaunch during this stage. It is not known whether that is the app or the system menu bar; Stage 5 measures launch.
+**Menu bar icon after launch.** On this Mac the icon took up to about 35 s to appear after a relaunch during this stage. Stage 5 found the cause; see below.
 
 ## What Stage 4 learned
 
@@ -161,3 +161,29 @@ Checked against the macOS 27.2 SDK headers and on the development Mac. No headph
 
 **Debug launch for screenshots.** Debug builds read two environment variables. `BECKON_DEMO=1` uses placeholder headphones and in-memory preferences, and never touches Bluetooth or the sound settings. `BECKON_OPEN_SETTINGS=1` opens the settings window behind other windows without taking focus, for `screencapture -l <window id>`. Release builds have neither.
 
+
+## What Stage 5 learned
+
+Measured on the same Mac, macOS 27.2, Xcode 27.2, with the Release build that `scripts/release.sh` zips, unzipped to a new folder. No headphone was available.
+
+**Release build.** `scripts/release.sh` generates the project, builds the Release configuration for Apple silicon and Intel, checks the signature with `codesign --verify --deep --strict`, and zips the app with `ditto` to `build/release/Beckon-<version>.zip`, without extended attributes so nothing from the build Mac goes into the zip. The app is ad hoc signed and has no entitlements: Release builds leave out `get-task-allow`, and the app is not sandboxed (decision 14).
+
+**What Gatekeeper says.** With the quarantine attribute a browser download gets, `spctl --assess --type execute` answers "rejected", and `syspolicy_check distribution` names the reasons: ad hoc signed, and no notarization ticket. Opening it shows "“Beckon” Not Opened. Apple could not verify “Beckon” is free of malware that may harm your Mac or compromise your privacy." with Move to Trash and Done. The approval routes are in the README. Removing the quarantine attribute with `xattr -dr com.apple.quarantine` lets it open with no dialog.
+
+**Slow menu bar icon.** Stage 3 saw the icon take up to 35 s to appear; this stage saw 68 s and 192 s. The system log showed why: the first IOBluetooth call loads a coordinator that asks the system for the Bluetooth permission and blocks the main thread until it answers. The app model made that call while the app was starting, before SwiftUI had asked the menu bar for the icon, so the icon waited for the answer. On first launch that is until the user answers the prompt. On the development Mac the answer took 25 s to 3 min after each rebuild, while the log showed the user's privacy service (`tccd`) unavailable. Beckon now starts the Bluetooth side from the menu bar label, one second after it appears. The icon is asked for 0.07 s after launch and shows while the permission check is still waiting; the menu answers once the check is done.
+
+**Hidden icon.** During the tests the icon was sometimes missing from a menu bar crowded by the front app's menus. Opening Beckon again while it runs (from Finder, Spotlight or Launchpad) now opens the settings window, so there is always a way in.
+
+**Idle cost.** Release build from the fresh folder, sampled every 2 s for 5 minutes with `top`, and read with `ps`, `footprint` and `vmmap --summary`:
+
+| Measure | Left alone after launch | After the settings window was opened and closed once | Budget |
+| --- | --- | --- | --- |
+| CPU while idle | 0.0% in 146 of 150 samples, the others 0.1%; 0.02 s of CPU time in 5 min 22 s | 0.0% in 148 of 150 samples, the others 0.1% and 0.8%; 0.03 s of CPU time in 5 min 22 s | 0% |
+| Memory (physical footprint) | 21 MB, peak 22 MB | 43 MB, peak 44 MB | Under 40 MB |
+| Resident size (`ps` RSS) | 75 MB to 90 MB | 114 MB to 119 MB | Not a budget: it counts shared system frameworks |
+
+Stage 1's 87 MB was resident size, which counts pages of system frameworks shared with every other app. Physical footprint is what the app itself costs, and what Activity Monitor shows as Memory.
+
+Opening the settings window once adds about 16 MB to 22 MB that stays after the window closes. `heap` shows where: 36 blocks of 272 KB (about 10 MB) are ColorSync colour conversion tables the system builds the first time a window is drawn, and the rest is SwiftUI and AppKit state for the window, which SwiftUI keeps for the life of the app. Removing the settings view from the closed window freed only 1 MB, so that change was not kept. The menu bar menu does not add memory: the system draws it. Whether the budget should cover the state after settings were opened is for the owner to say; see the Stage 5 pull request.
+
+**Icons.** The app icon is drawn by `scripts/make-icon.swift` with plain paths: headphones with an arrow calling them in, on a blue square. SF Symbols may not be used in app icons, so the symbol set is not used there. The menu bar keeps SF Symbols (`headphones`, `arrow.triangle.2.circlepath`, `headphones.circle.fill`, `exclamationmark.triangle`): they are template images, follow the menu bar's light and dark appearance and match the system's own icons. That is their final form.
