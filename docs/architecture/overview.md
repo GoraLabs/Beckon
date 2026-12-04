@@ -85,14 +85,14 @@ Measured on the development Mac, macOS 27.2, Xcode 27.2, with the app ad hoc sig
 
 | Case | Time | Result |
 | --- | --- | --- |
-| Paired headphone, not near the Mac | 16.3 s and 16.4 s over two attempts | `connectionComplete` with status 10. The menu shows a plain failure |
+| Paired headphone, not near the Mac | 16.3 s to 16.4 s over three attempts | `connectionComplete` with status 10. The menu shows a plain failure |
 | Paired headphone that answers | Not measured yet | Deferred to Stage 6, see `planning/hardware-checks.md` |
 
 The page timeout passed to the call (about 5.1 s) did not shorten the failure: the system answered after about 16 s either way. Beckon keeps its own 30 second limit as a safety net, so an attempt can never hang even if the callback never comes. The first try used a 15 second limit, which fired just before the system's answer; that is why the limit is now longer than the system's own failure time. The system can still call back after Beckon has given up, so the service keeps the callback target alive until it does.
 
 Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachable" (page timeout 0x04, connection timeout 0x08, host timeout 0x10). It shows as a generic failure for now. Stage 2's coordinator should decide how to word it once a reachable headphone has been tried.
 
-**Bluetooth permission and signing.** With ad hoc signing the permission does not survive a rebuild: the system asked again after the first rebuild. Each ad hoc build has a new code signature, which the permission is tied to. A stable identity should keep it; `Config/Signing.xcconfig` explains how to point the build at a personal Apple Development identity through the uncommitted `Config/Signing.local.xcconfig`. That case is still to be checked.
+**Bluetooth permission and signing.** With ad hoc signing the permission does not survive a rebuild: the system asked again after each of two rebuilds. Each ad hoc build has a new code signature, which the permission is tied to. A stable identity should keep it; `Config/Signing.xcconfig` explains how to point the build at a personal Apple Development identity through the uncommitted `Config/Signing.local.xcconfig`. That case is still to be checked.
 
 **Menu bar.** On macOS 27 the status item is drawn by the system, not in the app's own windows, so it does not appear in the app's accessibility tree. The icon and menu were checked by running the app and looking at them.
 
