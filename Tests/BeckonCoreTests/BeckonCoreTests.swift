@@ -5,7 +5,11 @@ import Testing
     @Test func headphonesAndHeadsetsAreHeadphones() {
         #expect(Fixtures.headphones.isHeadphone)
         #expect(Fixtures.headset.isHeadphone)
-        #expect(BluetoothDeviceClass(major: 0x04, minor: 0x02).isHeadphone)
+    }
+
+    @Test func handsFreeIsNotAHeadphoneBecauseCarKitsUseIt() {
+        #expect(!BluetoothDeviceClass(major: 0x04, minor: 0x02).isHeadphone)
+        #expect(ConnectPolicy.refusal(for: Fixtures.device("Car", BluetoothDeviceClass(major: 0x04, minor: 0x02))) == .notAHeadphone)
     }
 
     @Test func inputDevicesAndOthersAreNotHeadphones() {

@@ -113,11 +113,14 @@ private final class ConnectionAttempt: NSObject {
         }
     }
 
-    /// Called by IOBluetooth on the main run loop when the connection attempt completes.
+    /// Called by IOBluetooth when the connection attempt completes. Observed on
+    /// the main run loop, but the queue is not documented, so hop to the main actor.
     @objc(connectionComplete:status:)
-    func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
-        finish(Self.result(for: status))
-        systemDone()
+    nonisolated func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
+        Task { @MainActor in
+            self.finish(Self.result(for: status))
+            self.systemDone()
+        }
     }
 
     private func systemDone() {

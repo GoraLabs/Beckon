@@ -22,15 +22,14 @@ public struct BluetoothDeviceClass: Hashable, Sendable {
     // Values from IOBluetooth's BluetoothAssignedNumbers.h.
     static let majorAudio: UInt32 = 0x04
     static let minorAudioHeadset: UInt32 = 0x01
-    static let minorAudioHandsFree: UInt32 = 0x02
     static let minorAudioHeadphones: UInt32 = 0x06
 
     /// True only for headphones and headsets. Beckon acts on these devices and
     /// nothing else; keyboards, mice, trackpads and every other class are read only.
+    /// Hands-free (0x02) is left out on purpose: car kits and speakerphones use it too.
     public var isHeadphone: Bool {
         major == Self.majorAudio && [
             Self.minorAudioHeadset,
-            Self.minorAudioHandsFree,
             Self.minorAudioHeadphones,
         ].contains(minor)
     }
