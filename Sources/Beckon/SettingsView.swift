@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The one settings window: the primary device and its hotkey, favourites
 /// chosen from every paired device (headphones first, each with an optional
-/// hotkey; other classes folded away), and launch at login.
+/// hotkey and what it does with the sound settings; other classes folded
+/// away), and launch at login.
 struct SettingsView: View {
     let coordinator: CallBackCoordinator
     let hotkeys: HotkeyController
@@ -43,14 +44,21 @@ struct SettingsView: View {
                 ForEach(headphones) { device in
                     Toggle(device.name, isOn: favouriteBinding(device.id))
                     if coordinator.isFavourite(device.id) {
-                        HotkeyRow(title: "Hotkey", target: .device(device.id), hotkeys: hotkeys, recorder: recorder, name: name)
-                            .padding(.leading, 16)
+                        Group {
+                            HotkeyRow(title: "Hotkey", target: .device(device.id), hotkeys: hotkeys, recorder: recorder, name: name)
+                            Picker("Sound after connecting", selection: audioRouteBinding(device.id)) {
+                                ForEach(AudioRoute.allCases, id: \.self) { route in
+                                    Text(Self.title(for: route)).tag(route)
+                                }
+                            }
+                        }
+                        .padding(.leading, 16)
                     }
                 }
             } header: {
                 Text("Favourite headphones")
             } footer: {
-                Text("Favourites appear in the menu. A hotkey is optional.")
+                Text("Favourites appear in the menu. A hotkey is optional. Sound after connecting makes the headphone the Mac's input, output or both once Beckon calls it back.")
             }
 
             if !otherDevices.isEmpty {
@@ -118,6 +126,22 @@ struct SettingsView: View {
         )
     }
 
+    private func audioRouteBinding(_ id: BluetoothDeviceID) -> Binding<AudioRoute> {
+        Binding(
+            get: { coordinator.audioRoute(for: id) },
+            set: { coordinator.setAudioRoute($0, for: id) }
+        )
+    }
+
+    static func title(for route: AudioRoute) -> String {
+        switch route {
+        case .off: "Leave unchanged"
+        case .output: "Use as output"
+        case .input: "Use as input"
+        case .both: "Use as input and output"
+        }
+    }
+
     /// The name for a hotkey target, for "Already used for …" messages.
     private func name(_ target: HotkeyTarget) -> String {
         switch target {
@@ -135,6 +159,15 @@ enum SettingsWindow {
     /// windows. Runs on the next turn of the main loop, once the window exists.
     @MainActor
     static func bringToFront() {
+        #if DEBUG
+        // Opened by the debug launch flag: stay behind and leave focus alone.
+        if DebugLaunch.opensSettings {
+            Task { @MainActor in
+                NSApplication.shared.windows.filter(\.isVisible).forEach { $0.orderBack(nil) }
+            }
+            return
+        }
+        #endif
         Task { @MainActor in
             NSApplication.shared.activate()
             let windows = NSApplication.shared.windows.filter { $0.isVisible && $0.canBecomeKey }

@@ -1,13 +1,16 @@
 import Foundation
 
 /// Persists the user's choices: the favourite devices, in the order they were
-/// added, the primary device, and the recorded hotkeys. The real store uses `UserDefaults`; tests use
-/// an in-memory one.
+/// added, the primary device, the recorded hotkeys and what each device does
+/// with the sound settings after it connects. The real store uses
+/// `UserDefaults`; tests use an in-memory one.
 @MainActor
 public protocol PreferencesStore: AnyObject {
     var favourites: [BluetoothDeviceID] { get set }
     var primary: BluetoothDeviceID? { get set }
     var hotkeys: [HotkeyTarget: Hotkey] { get set }
+    /// Devices with no entry leave the sound settings alone.
+    var audioRoutes: [BluetoothDeviceID: AudioRoute] { get set }
 }
 
 /// `PreferencesStore` backed by `UserDefaults`. The stored identifiers are
@@ -18,6 +21,7 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
         static let favourites = "favourites"
         static let primary = "primary"
         static let hotkeys = "hotkeys"
+        static let audioRoutes = "audioRoutes"
     }
 
     private let defaults: UserDefaults
@@ -49,6 +53,22 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
         set {
             let stored = Dictionary(newValue.map { (Self.key(for: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
             defaults.set(try? JSONEncoder().encode(stored), forKey: Key.hotkeys)
+        }
+    }
+
+    /// Stored as a dictionary from identifier to route name. Unknown names are dropped.
+    public var audioRoutes: [BluetoothDeviceID: AudioRoute] {
+        get {
+            let stored = defaults.dictionary(forKey: Key.audioRoutes) as? [String: String] ?? [:]
+            return Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+                AudioRoute(rawValue: value).map { (BluetoothDeviceID(key), $0) }
+            })
+        }
+        set {
+            let stored = Dictionary(uniqueKeysWithValues: newValue
+                .filter { $0.value != .off }
+                .map { ($0.key.rawValue, $0.value.rawValue) })
+            defaults.set(stored, forKey: Key.audioRoutes)
         }
     }
 

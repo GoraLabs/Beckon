@@ -67,6 +67,7 @@ final class InMemoryPreferencesStore: PreferencesStore {
     var favourites: [BluetoothDeviceID]
     var primary: BluetoothDeviceID?
     var hotkeys: [HotkeyTarget: Hotkey] = [:]
+    var audioRoutes: [BluetoothDeviceID: AudioRoute] = [:]
 
     init(favourites: [BluetoothDeviceID] = [], primary: BluetoothDeviceID? = nil) {
         self.favourites = favourites

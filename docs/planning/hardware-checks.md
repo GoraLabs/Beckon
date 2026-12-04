@@ -14,6 +14,10 @@ Mark a check done only after watching it pass on real hardware.
 - [ ] Stage 2: a reachable headphone that fails to connect shows the plain failure message. Note the status code from the log, so the wording for it can be settled.
 - [ ] Stage 3: with Beckon in the background and another app focused, the primary hotkey connects the primary headphone, shown disconnected before and connected after. Record how long it takes.
 - [ ] Stage 3: a favourite's own hotkey connects that headphone while another app is focused.
+- [ ] Stage 4: with another microphone as the default input and "Sound after connecting" set to "Use as input and output", calling back the disconnected headphone makes it the default input and output, shown in System Settings, Sound, before and after. Read the defaults first and put them back afterwards.
+- [ ] Stage 4: with "Use as input" only, the input switches to the headphone and the output stays where it was; with "Use as output" only, the reverse.
+- [ ] Stage 4: record how long the headphone's input and output audio devices take to appear after the connection, and whether both appear within the 10 s limit. If the microphone comes later than that, note it, so the limit can be changed.
+- [ ] Stage 4: with "Leave unchanged", a call-back does not change the default input or output.
 
 ## Owner checks
 
