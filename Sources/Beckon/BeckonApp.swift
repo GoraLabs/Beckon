@@ -1,8 +1,8 @@
 import BeckonCore
 import SwiftUI
 
-/// Everything the app keeps alive: the call-back coordinator, the hotkeys and
-/// the launch at login switch.
+/// Everything the app keeps alive: the call-back coordinator with its audio
+/// router, the hotkeys and the launch at login switch.
 @MainActor
 final class AppModel {
     let coordinator: CallBackCoordinator
@@ -10,8 +10,23 @@ final class AppModel {
     let launchAtLogin: LaunchAtLoginController
 
     init() {
-        let store = UserDefaultsPreferencesStore()
-        let coordinator = CallBackCoordinator(service: IOBluetoothService(), store: store)
+        let store: any PreferencesStore
+        let bluetooth: any BluetoothService
+        let audio: any AudioService
+        #if DEBUG
+        if DebugLaunch.isDemo {
+            (store, bluetooth, audio) = DebugLaunch.demoServices()
+        } else {
+            (store, bluetooth, audio) = (UserDefaultsPreferencesStore(), IOBluetoothService(), CoreAudioService())
+        }
+        #else
+        (store, bluetooth, audio) = (UserDefaultsPreferencesStore(), IOBluetoothService(), CoreAudioService())
+        #endif
+        let coordinator = CallBackCoordinator(
+            service: bluetooth,
+            store: store,
+            router: AudioRouter(service: audio)
+        )
         self.coordinator = coordinator
         hotkeys = HotkeyController(service: CarbonHotkeyService(), store: store) { [weak coordinator] id in
             guard let coordinator else { return }
@@ -31,8 +46,7 @@ struct BeckonApp: App {
         MenuBarExtra {
             BeckonMenu(coordinator: model.coordinator, hotkeys: model.hotkeys)
         } label: {
-            Image(systemName: Self.symbol(for: model.coordinator.iconState))
-                .accessibilityLabel(Self.accessibilityLabel(for: model.coordinator.iconState))
+            MenuBarLabel(iconState: model.coordinator.iconState)
         }
         .menuBarExtraStyle(.menu)
 
@@ -43,6 +57,25 @@ struct BeckonApp: App {
                 launchAtLogin: model.launchAtLogin
             )
         }
+    }
+
+}
+
+/// The menu bar icon.
+struct MenuBarLabel: View {
+    let iconState: CallBackCoordinator.IconState
+    #if DEBUG
+    @Environment(\.openSettings) private var openSettings
+    #endif
+
+    var body: some View {
+        Image(systemName: Self.symbol(for: iconState))
+            .accessibilityLabel(Self.accessibilityLabel(for: iconState))
+            #if DEBUG
+            .task {
+                if DebugLaunch.opensSettings { openSettings() }
+            }
+            #endif
     }
 
     static func symbol(for state: CallBackCoordinator.IconState) -> String {
@@ -80,7 +113,7 @@ struct BeckonMenu: View {
                     FavouriteRow(favourite: favourite) {
                         Task { await coordinator.callBack(favourite.id) }
                     }
-                    if let message = favourite.failureMessage {
+                    if let message = favourite.failureMessage ?? favourite.routingMessage {
                         Text(message)
                     }
                 }

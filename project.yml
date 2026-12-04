@@ -30,6 +30,7 @@ targets:
       - sdk: IOBluetooth.framework
       - sdk: Carbon.framework
       - sdk: ServiceManagement.framework
+      - sdk: CoreAudio.framework
 
   Beckon:
     type: application

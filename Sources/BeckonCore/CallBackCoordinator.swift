@@ -3,12 +3,14 @@ import Observation
 import os
 
 /// The one place with call-back logic. It lists the favourites with their
-/// state, starts a call-back with a time limit and one retry, keeps the state
-/// current from the system's connect and disconnect notifications, and works
-/// out what the menu bar icon shows.
+/// state, starts a call-back with a time limit and one retry, applies the
+/// device's audio route once it connects, keeps the state current from the
+/// system's connect and disconnect notifications, and works out what the menu
+/// bar icon shows.
 ///
-/// It talks to Bluetooth only through `BluetoothService` and to storage only
-/// through `PreferencesStore`, so it is tested with fakes.
+/// It talks to Bluetooth only through `BluetoothService`, to the sound
+/// settings only through `AudioRouter` and to storage only through
+/// `PreferencesStore`, so it is tested with fakes.
 @MainActor
 @Observable
 public final class CallBackCoordinator {
@@ -32,12 +34,28 @@ public final class CallBackCoordinator {
         public let device: BluetoothDevice
         public let state: State
         public let isPrimary: Bool
+        /// Set when the last call-back connected the device but could not
+        /// change the sound settings as asked.
+        public let routingFailure: AudioRoutingFailure?
         public var id: BluetoothDeviceID { device.id }
+
+        public init(device: BluetoothDevice, state: State, isPrimary: Bool, routingFailure: AudioRoutingFailure? = nil) {
+            self.device = device
+            self.state = state
+            self.isPrimary = isPrimary
+            self.routingFailure = routingFailure
+        }
 
         /// The plain failure message for the menu, or nil when nothing failed.
         public var failureMessage: String? {
             guard case .failed(let failure) = state else { return nil }
             return CallBackCoordinator.message(for: failure, deviceName: device.name)
+        }
+
+        /// The plain message for a sound settings change that did not happen.
+        public var routingMessage: String? {
+            guard state == .connected, let routingFailure else { return nil }
+            return CallBackCoordinator.message(for: routingFailure, deviceName: device.name)
         }
     }
 
@@ -50,6 +68,9 @@ public final class CallBackCoordinator {
     /// Every favourite, paired or not, as stored. Kept here so views observe it.
     public private(set) var favouriteIDs: [BluetoothDeviceID] = []
     public var primary: BluetoothDeviceID? { store.primary }
+    /// What each device does with the sound settings after a call-back. Kept
+    /// here so views observe it.
+    public private(set) var audioRoutes: [BluetoothDeviceID: AudioRoute] = [:]
 
     /// The longest Beckon waits for one try before giving up on it. The
     /// Bluetooth service has its own 30 s limit and normally answers first; this
@@ -65,22 +86,26 @@ public final class CallBackCoordinator {
 
     private let service: any BluetoothService
     private let store: any PreferencesStore
+    private let router: AudioRouter?
     private let timeout: Duration
     private let sleep: @MainActor (Duration) async -> Void
     private var paired: [BluetoothDevice] = []
     private var attempts: [BluetoothDeviceID: Attempt] = [:]
     private var pending: [BluetoothDeviceID: PendingAttempt] = [:]
+    private var routingFailures: [BluetoothDeviceID: AudioRoutingFailure] = [:]
     @ObservationIgnored
     private let logger = Logger(subsystem: "com.goralabs.Beckon", category: "callback")
 
     public init(
         service: any BluetoothService,
         store: any PreferencesStore,
+        router: AudioRouter? = nil,
         timeout: Duration = CallBackCoordinator.defaultTimeout,
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.service = service
         self.store = store
+        self.router = router
         self.timeout = timeout
         self.sleep = sleep
     }
@@ -90,6 +115,7 @@ public final class CallBackCoordinator {
         service.observeConnections { [weak self] change in
             self?.handle(change)
         }
+        router?.start()
         refresh()
     }
 
@@ -103,7 +129,8 @@ public final class CallBackCoordinator {
 
     /// Calls a favourite back to this Mac. A connected device, or one already
     /// connecting, is left alone. Anything that is not a headphone is refused
-    /// before the Bluetooth service is asked.
+    /// before the Bluetooth service is asked. Once the device connects, its
+    /// audio route is applied before it shows as connected.
     public func callBack(_ id: BluetoothDeviceID) async {
         guard let device = paired.first(where: { $0.id == id }) else { return }
         guard !device.isConnected, attempts[id] != .connecting else { return }
@@ -115,6 +142,7 @@ public final class CallBackCoordinator {
         }
 
         attempts[id] = .connecting
+        routingFailures[id] = nil
         rebuild()
 
         var outcome = await tryOnce(id)
@@ -125,6 +153,10 @@ public final class CallBackCoordinator {
 
         switch outcome {
         case .connected, .alreadyConnected:
+            let route = store.audioRoutes[id] ?? .off
+            if route != .off, let router {
+                routingFailures[id] = await router.route(id, route)
+            }
             attempts[id] = nil
         case .failed(let failure):
             logger.notice("call-back failed: \(String(describing: failure), privacy: .public)")
@@ -159,6 +191,8 @@ public final class CallBackCoordinator {
             // try in progress has its answer.
             if case .failed = attempts[change.id] { attempts[change.id] = nil }
             pending[change.id]?.resolve(.alreadyConnected)
+        } else {
+            routingFailures[change.id] = nil
         }
         refresh()
     }
@@ -175,6 +209,7 @@ public final class CallBackCoordinator {
         if let index = store.favourites.firstIndex(of: id) {
             store.favourites.remove(at: index)
             if store.primary == id { store.primary = nil }
+            store.audioRoutes[id] = nil
         } else {
             store.favourites.append(id)
         }
@@ -188,18 +223,36 @@ public final class CallBackCoordinator {
         rebuild()
     }
 
+    /// What the device does with the sound settings after a call-back.
+    public func audioRoute(for id: BluetoothDeviceID) -> AudioRoute {
+        audioRoutes[id] ?? .off
+    }
+
+    /// Sets what a favourite headphone does with the sound settings after a call-back.
+    public func setAudioRoute(_ route: AudioRoute, for id: BluetoothDeviceID) {
+        guard store.favourites.contains(id) else { return }
+        store.audioRoutes[id] = route == .off ? nil : route
+        rebuild()
+    }
+
     // MARK: State
 
     private func rebuild() {
         let primary = store.primary
         favouriteIDs = store.favourites
+        audioRoutes = store.audioRoutes
         var order = favouriteIDs
         if let primary, let index = order.firstIndex(of: primary) {
             order.insert(order.remove(at: index), at: 0)
         }
         favourites = order.compactMap { id in
             guard let device = paired.first(where: { $0.id == id }) else { return nil }
-            return Favourite(device: device, state: state(of: device), isPrimary: id == primary)
+            return Favourite(
+                device: device,
+                state: state(of: device),
+                isPrimary: id == primary,
+                routingFailure: routingFailures[id]
+            )
         }
         pairedDevices = paired
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -233,6 +286,23 @@ public final class CallBackCoordinator {
             "Beckon only connects headphones."
         case .unreachable, .timedOut, .system:
             "Could not reach \(deviceName). Are they in range and out of the case?"
+        }
+    }
+
+    /// The plain message the menu shows when a device connected but the sound
+    /// settings could not be changed as asked.
+    public nonisolated static func message(for failure: AudioRoutingFailure, deviceName: String) -> String {
+        switch failure {
+        case .didNotAppear(let sides) where sides.count > 1:
+            "\(deviceName) connected, but macOS did not offer it for sound. Sound settings were not changed."
+        case .didNotAppear(let sides) where sides.contains(.input):
+            "\(deviceName) connected, but its microphone did not appear. The input was not changed."
+        case .didNotAppear:
+            "\(deviceName) connected, but its sound output did not appear. The output was not changed."
+        case .refused(.input, _):
+            "\(deviceName) connected, but macOS did not let Beckon make it the input."
+        case .refused(.output, _):
+            "\(deviceName) connected, but macOS did not let Beckon make it the output."
         }
     }
 }

@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Audio routing is not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Stage 4 built audio routing. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -23,7 +23,7 @@ Settings ──────┘            │
 | Part | Job | System interface |
 | --- | --- | --- |
 | Bluetooth service | List paired devices, report connected state, open a connection, notify on connect and disconnect | `IOBluetooth` (`IOBluetoothDevice`: paired devices, `isConnected`, `openConnection`, connect and disconnect notifications) |
-| Audio routing service | After a device connects, find its audio device and make it the default input or output | Core Audio hardware properties for the default input and output device |
+| Audio routing service | After a device connects, find its audio device and make it the default input or output | Core Audio hardware properties: the device list (`kAudioHardwarePropertyDevices`), each device's UID, transport type and streams, and the default input and output device (`kAudioHardwarePropertyDefaultInputDevice`, `kAudioHardwarePropertyDefaultOutputDevice`) |
 | Hotkeys | Register global hotkeys and report presses | Carbon hot key registration (`RegisterEventHotKey`), called directly. This route needs no Accessibility permission |
 | Call-back coordinator | The only place with logic: start an attempt, time it out, retry once, apply audio routing, publish state | None. Plain Swift, testable without hardware |
 | Menu bar menu | Show favourites and state, start a call-back | SwiftUI `MenuBarExtra` |
@@ -146,3 +146,18 @@ A shortcut that another app or macOS holds also never reaches the recorder, beca
 **Hotkey timing.** With Finder focused, pressing the primary hotkey started the connect within the same second, and the icon showed connecting. The headphone did not answer and the call-back ended as timed out after about 32 s, as in Stage 2.
 
 **Menu bar icon after launch.** On this Mac the icon took up to about 35 s to appear after a relaunch during this stage. It is not known whether that is the app or the system menu bar; Stage 5 measures launch.
+
+## What Stage 4 learned
+
+Checked against the macOS 27.2 SDK headers and on the development Mac. No headphone was available, so switching to a real headphone is not proven yet.
+
+**Shape.** `AudioRouter` in `BeckonCore` decides what to do: it finds the headphone's audio devices, waits for them if they are not there yet, and sets the default input, output or both. `CoreAudioService` is the only code that talks to Core Audio, behind the `AudioService` protocol, and the tests use a fake. The coordinator applies the route after a call-back connects, before the device shows as connected, so the menu says "Connecting…" until the sound settings are switched. The option is stored per device in the preferences store and set in the settings window under each favourite headphone. It is off until the user turns it on.
+
+**Finding a headphone's audio device.** With a Bluetooth headphone connected, Core Audio listed two devices with transport type `kAudioDeviceTransportTypeBluetooth`: one with UID `<address>:input` and only input streams, one with UID `<address>:output` and only output streams. The address is the same six hex pairs IOBluetooth uses for the paired device. Beckon matches the part of the UID before the first colon to the Bluetooth address, ignoring case and separators, and only for Bluetooth or Bluetooth LE transport. It picks a device with input streams for the input and one with output streams for the output, so a single device with both also works.
+
+**Waiting without polling.** The audio device can appear after the Bluetooth connection. `CoreAudioService` listens to the device list with `AudioObjectAddPropertyListenerBlock` on the main queue, and to the stream list of each Bluetooth device, because a microphone may be published after its device. The router waits for those notifications, with a 10 s limit. When the limit passes, it switches the side that did appear and the menu says which did not ("… connected, but its microphone did not appear. The input was not changed."). A failed or refused change does not mark the call-back as failed: the headphone is connected, and the icon shows that.
+
+**Already connected.** Clicking a connected device still does nothing (decision 10), so routing only runs after a call-back that connected the device. A headphone that connects on its own, outside Beckon, leaves the sound settings alone.
+
+**Debug launch for screenshots.** Debug builds read two environment variables. `BECKON_DEMO=1` uses placeholder headphones and in-memory preferences, and never touches Bluetooth or the sound settings. `BECKON_OPEN_SETTINGS=1` opens the settings window behind other windows without taking focus, for `screencapture -l <window id>`. Release builds have neither.
+
