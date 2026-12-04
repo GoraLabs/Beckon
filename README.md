@@ -6,7 +6,18 @@ AirPods and similar headphones drift between an iPhone, an iPad and a Mac. macOS
 
 ## Status
 
-Planning. No code yet. The first build step is a spike that proves the connect call works on current macOS; see `docs/planning/roadmap.md`.
+Stage 1: a project skeleton and a temporary menu that lists paired headphones and connects the one clicked. Connecting a real headphone has not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
+
+## Building
+
+Needs Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```sh
+scripts/check.sh        # generate the project, build, run the tests
+open Beckon.xcodeproj   # after check.sh has generated it
+```
+
+Builds are ad hoc signed, so macOS asks for the Bluetooth permission again after each rebuild. To keep it, sign with your own Apple Development identity; see `Config/Signing.xcconfig`.
 
 ## What it does (first version)
 

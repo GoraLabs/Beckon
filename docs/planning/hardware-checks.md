@@ -7,7 +7,8 @@ Mark a check done only after watching it pass on real hardware.
 ## Agent checks
 
 - [ ] Stage 1: clicking a paired headphone that is shown as disconnected connects it. Record how long it takes.
-- [ ] Stage 1: the Bluetooth permission survives a rebuild with the signing used.
+- [ ] Stage 1: the Bluetooth permission survives a rebuild when the app is signed with a personal Apple Development identity. Stage 1 found that ad hoc signing does not keep it (see `docs/architecture/overview.md`). This check needs the owner's local signing file rather than a headphone.
+- [ ] Stage 1: a reachable headphone's connect call ends with a success status, and the menu shows it connected with the time taken.
 
 ## Owner checks
 
