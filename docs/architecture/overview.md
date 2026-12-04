@@ -54,7 +54,7 @@ State changes come from system notifications. Nothing polls.
 | Measure | Target |
 | --- | --- |
 | CPU while idle | 0% |
-| Memory while idle | Under 40 MB physical footprint. Stage 5 measured 21 MB after launch, 43 MB once the settings window had been opened |
+| Memory while idle | Under 40 MB physical footprint, measured idle after launch (decision 15). Stage 5 measured 21 MB. Known: 43 MB once the settings window has been opened and closed |
 | Wake-ups | Only on a click, a hotkey or a system Bluetooth or audio notification |
 | Network | None |
 
@@ -184,6 +184,6 @@ Measured on the same Mac, macOS 27.2, Xcode 27.2, with the Release build that `s
 
 Stage 1's 87 MB was resident size, which counts pages of system frameworks shared with every other app. Physical footprint is what the app itself costs, and what Activity Monitor shows as Memory.
 
-Opening the settings window once adds about 16 MB to 22 MB that stays after the window closes. `heap` shows where: 36 blocks of 272 KB (about 10 MB) are ColorSync colour conversion tables the system builds the first time a window is drawn, and the rest is SwiftUI and AppKit state for the window, which SwiftUI keeps for the life of the app. Removing the settings view from the closed window freed only 1 MB, so that change was not kept. The menu bar menu does not add memory: the system draws it. Whether the budget should cover the state after settings were opened is for the owner to say; see the Stage 5 pull request.
+Opening the settings window once adds about 16 MB to 22 MB that stays after the window closes. `heap` shows where: the ColorSync colour conversion tables macOS builds to draw a window grow from 15 to 36 blocks of 272 KB, and the rest is SwiftUI and AppKit state for the window and Swift metadata, which SwiftUI keeps for the life of the app. Removing the settings view from the closed window freed only 1 MB, so that change was not kept. The menu bar menu does not add memory: the system draws it. The budget applies to idle after launch, and the 43 MB after the settings window has been used is known and accepted (decision 15).
 
 **Icons.** The app icon is drawn by `scripts/make-icon.swift` with plain paths: headphones with an arrow calling them in, on a blue square. SF Symbols may not be used in app icons, so the symbol set is not used there. The menu bar keeps SF Symbols (`headphones`, `arrow.triangle.2.circlepath`, `headphones.circle.fill`, `exclamationmark.triangle`): they are template images, follow the menu bar's light and dark appearance and match the system's own icons. That is their final form.

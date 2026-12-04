@@ -57,3 +57,7 @@ The owner is not always at the development Mac with headphones. When the owner h
 ## 14. Not sandboxed (2026-12-03)
 
 The owner left this to the Stage 5 agent: "pick the simpler option that works". Beckon is not sandboxed. The App Sandbox is required only for the Mac App Store, which is not planned, and every build so far has run without it. Sandboxing would add entitlements for Bluetooth and audio devices and a new round of checks on whether IOBluetooth connections, Carbon hotkeys and changing the default sound devices still work inside it, with nothing gained for a download from GitHub. Settles open question 1.
+
+## 15. The memory budget applies to idle after launch (2026-12-03)
+
+Owner's answer to the Stage 5 question, accepting the recommendation. The under 40 MB idle memory budget is measured idle after launch, where the release build uses 21 MB to 22 MB. After the settings window has been opened and closed, Beckon stays at about 43 MB, because SwiftUI keeps the closed settings window and macOS keeps what it loaded to draw it. That figure is known and accepted. The settings window is not rebuilt in AppKit to bring it down.
