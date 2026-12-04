@@ -45,10 +45,12 @@ public final class IOBluetoothService: BluetoothService {
             return .alreadyConnected
         }
 
-        // IOBluetooth has no way to cancel a page. If the system is still working
-        // on an earlier request for this device, do not stack a second one on it;
-        // a connect notification will report it if the earlier one succeeds.
-        if pending.contains(where: { $0.address == id.rawValue }) {
+        // IOBluetooth has no way to cancel a page. If the system has not answered
+        // an earlier request for this device yet, do not stack a second one on it;
+        // a connect notification reports it if the earlier one succeeds. A request
+        // the system never answers stops blocking new ones after twice the limit.
+        let now = ContinuousClock.now
+        if pending.contains(where: { $0.address == id.rawValue && now - $0.started < timeLimit * 2 }) {
             logger.notice("connect skipped: an earlier request is still with the system")
             return .failed(.timedOut)
         }
@@ -99,6 +101,7 @@ public final class IOBluetoothService: BluetoothService {
 private final class ConnectionAttempt: NSObject {
     private let device: IOBluetoothDevice
     let address: String
+    let started = ContinuousClock.now
     private let pageTimeout: BluetoothHCIPageTimeout
     private let timeLimit: Duration
     private var continuation: CheckedContinuation<Result<Void, ConnectFailure>, Never>?

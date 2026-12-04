@@ -50,12 +50,12 @@ public final class CallBackCoordinator {
     public private(set) var favouriteIDs: [BluetoothDeviceID] = []
     public var primary: BluetoothDeviceID? { store.primary }
 
-    /// The longest Beckon waits for one try before giving up on it. On the
-    /// development Mac the system reported an unreachable headphone after
-    /// about 16 s, so this leaves room for the system's own answer. The
-    /// Bluetooth service does not stack a retry on a request the system is
-    /// still working on; it answers `timedOut` at once instead.
-    public static let defaultTimeout: Duration = .seconds(20)
+    /// The longest Beckon waits for one try before giving up on it. The
+    /// Bluetooth service has its own 30 s limit and normally answers first; this
+    /// is the backstop if it does not. On the development Mac a headphone that
+    /// did connect took about 27 s, so a shorter limit would report a failure
+    /// just before the success.
+    public static let defaultTimeout: Duration = .seconds(35)
 
     private enum Attempt: Hashable {
         case connecting
