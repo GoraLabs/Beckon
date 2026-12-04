@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton, the Bluetooth service and a temporary menu; the rest is not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Settings, hotkeys and audio routing are not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -97,3 +97,26 @@ Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachabl
 **Menu bar.** On macOS 27 the status item is drawn by the system, not in the app's own windows, so it does not appear in the app's accessibility tree. The icon and menu were checked by running the app and looking at them.
 
 **Idle cost.** After the failed attempt the app sat at 0.0% CPU. Memory was about 87 MB resident with the menu built once, over the 40 MB target; Stage 5 measures and works on that.
+
+## What Stage 2 learned
+
+Measured on the same Mac, macOS 27.2, ad hoc signed.
+
+**Shape.** `CallBackCoordinator` in `BeckonCore` owns the favourites' state, the time limit, the retry and the failure wording. `PreferencesStore` keeps the favourites, in the order they were added, and the primary in `UserDefaults`. `BluetoothService` gained `observeConnections`, which `IOBluetoothService` backs with `registerForConnectNotifications:selector:` and a per-device `registerForDisconnectNotification:selector:`. The connect notification is documented for new connections only, so devices already connected at launch get their disconnect notification registered directly. Registering only reads; it never opens or closes a connection.
+
+**Time limit and retry.** The Bluetooth service ends a try after 30 s if the system has not answered; the coordinator's own 35 s limit is only a backstop in case the service never returns. A connect notification for the device also ends a try, as connected. A failure that might pass on a second try (unreachable, timed out, any system status) is retried once; a refusal (not paired, not a headphone) is not. IOBluetooth has no way to cancel a page, so while the system has not answered an earlier request for the same device (for up to 60 s) the service does not send a second one: the retry ends at once as timed out, and a late success still shows up through the connect notification.
+
+**What the system did this time.** The owner had said no headphone was near the Mac, and none had been in Stage 1. During this stage one paired headphone turned out to be reachable for a while:
+
+| Case | Time | Result |
+| --- | --- | --- |
+| Headphone not answering, first build (20 s coordinator limit) | 21.3 s to 42.5 s, four runs | No `connectionComplete` within 30 s. Menu showed "Could not reach … Are they in range and out of the case?" and the warning icon |
+| Same build, a headphone that did answer | Success after 27.0 s | The coordinator had already shown the failure at 21 s. The connect notification then turned the row into a tick and the icon into the connected icon |
+
+That 27 s success is why the limits are now 30 s and 35 s instead of 20 s. It is one observation, not the Stage 6 proof, so the hardware checks stay open. After Beckon was quit and relaunched the headphone showed as disconnected, then reconnected on its own a minute later, and the menu followed both changes. Whether quitting Beckon closes a connection it opened is not known yet. Stage 1 saw status 10 after about 16 s instead of silence; why is also not known.
+
+**Failure wording.** Unreachable, timed out and every system status share one message, because so far they have all meant "not in range". Status 10 is still unexplained; see `planning/hardware-checks.md`.
+
+**Choosing favourites before Stage 3.** A temporary "Choose Favourites" submenu lists paired headphones, ticks the favourites, and has a "Primary" section. The settings window replaces it in Stage 3.
+
+**Idle cost.** After two failed call-backs the app sat at 0.0% CPU with 28 MB of memory, as reported by `top`.

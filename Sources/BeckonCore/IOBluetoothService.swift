@@ -20,6 +20,7 @@ public final class IOBluetoothService: BluetoothService {
     /// target after Beckon has given up on it, so the target stays alive until then.
     private var pending: Set<ConnectionAttempt> = []
     private let logger = Logger(subsystem: "com.goralabs.Beckon", category: "bluetooth")
+    private var observer: ConnectionObserver?
 
     public init(pageTimeout: BluetoothHCIPageTimeout = 0x2000, timeLimit: Duration = .seconds(30)) {
         self.pageTimeout = pageTimeout
@@ -44,10 +45,20 @@ public final class IOBluetoothService: BluetoothService {
             return .alreadyConnected
         }
 
+        // IOBluetooth has no way to cancel a page. If the system has not answered
+        // an earlier request for this device yet, do not stack a second one on it;
+        // a connect notification reports it if the earlier one succeeds. A request
+        // the system never answers stops blocking new ones after twice the limit.
+        let now = ContinuousClock.now
+        if pending.contains(where: { $0.address == id.rawValue && now - $0.started < timeLimit * 2 }) {
+            logger.notice("connect skipped: an earlier request is still with the system")
+            return .failed(.timedOut)
+        }
+
         logger.notice("connect start: \(snapshot.deviceClass.logDescription, privacy: .public)")
         let clock = ContinuousClock()
         let start = clock.now
-        let attempt = ConnectionAttempt(device: device, pageTimeout: pageTimeout, timeLimit: timeLimit)
+        let attempt = ConnectionAttempt(device: device, address: id.rawValue, pageTimeout: pageTimeout, timeLimit: timeLimit)
         pending.insert(attempt)
         attempt.onSystemCallback = { [weak self, weak attempt] in
             guard let attempt else { return }
@@ -66,6 +77,13 @@ public final class IOBluetoothService: BluetoothService {
         }
     }
 
+    public func observeConnections(_ onChange: @escaping @MainActor (ConnectionChange) -> Void) {
+        guard observer == nil else { return }
+        let observer = ConnectionObserver(onChange: onChange)
+        self.observer = observer
+        observer.start()
+    }
+
     private static func snapshot(_ device: IOBluetoothDevice) -> BluetoothDevice? {
         guard let address = device.addressString else { return nil }
         return BluetoothDevice(
@@ -82,6 +100,8 @@ public final class IOBluetoothService: BluetoothService {
 @MainActor
 private final class ConnectionAttempt: NSObject {
     private let device: IOBluetoothDevice
+    let address: String
+    let started = ContinuousClock.now
     private let pageTimeout: BluetoothHCIPageTimeout
     private let timeLimit: Duration
     private var continuation: CheckedContinuation<Result<Void, ConnectFailure>, Never>?
@@ -89,8 +109,9 @@ private final class ConnectionAttempt: NSObject {
     /// Called once IOBluetooth has called back, or will never call back.
     var onSystemCallback: (() -> Void)?
 
-    init(device: IOBluetoothDevice, pageTimeout: BluetoothHCIPageTimeout, timeLimit: Duration) {
+    init(device: IOBluetoothDevice, address: String, pageTimeout: BluetoothHCIPageTimeout, timeLimit: Duration) {
         self.device = device
+        self.address = address
         self.pageTimeout = pageTimeout
         self.timeLimit = timeLimit
     }
@@ -145,5 +166,67 @@ private final class ConnectionAttempt: NSObject {
         default:
             .failure(.system(status: status))
         }
+    }
+}
+
+/// Turns IOBluetooth's connect and disconnect notifications into
+/// `ConnectionChange` values. Only registers for notifications; it never
+/// opens or closes a connection, so it is safe for every device class.
+@MainActor
+private final class ConnectionObserver: NSObject {
+    private let onChange: @MainActor (ConnectionChange) -> Void
+    private var connectNotification: IOBluetoothUserNotification?
+    /// One disconnect notification per connected device, keyed by address.
+    private var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
+
+    init(onChange: @escaping @MainActor (ConnectionChange) -> Void) {
+        self.onChange = onChange
+    }
+
+    func start() {
+        connectNotification = IOBluetoothDevice.register(
+            forConnectNotifications: self,
+            selector: #selector(deviceConnected(_:device:))
+        )
+        // The connect notification is documented for new connections only, so
+        // watch the devices that are already connected for their disconnect.
+        for device in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [] where device.isConnected() {
+            watchDisconnect(of: device)
+        }
+    }
+
+    // The queue these arrive on is not documented. Only the address crosses to
+    // the main actor, which looks the device up again and reads its state there.
+    @objc(deviceConnected:device:)
+    nonisolated func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        Task { @MainActor in self.changed(address) }
+    }
+
+    @objc(deviceDisconnected:device:)
+    nonisolated func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        Task { @MainActor in self.changed(address) }
+    }
+
+    /// Reports the device's current state, so a notification that arrives late
+    /// cannot report a connection that has already dropped.
+    private func changed(_ address: String) {
+        guard let device = IOBluetoothDevice(addressString: address) else { return }
+        let isConnected = device.isConnected()
+        if isConnected {
+            watchDisconnect(of: device)
+        } else {
+            disconnectNotifications.removeValue(forKey: address)?.unregister()
+        }
+        onChange(ConnectionChange(id: BluetoothDeviceID(address), isConnected: isConnected))
+    }
+
+    private func watchDisconnect(of device: IOBluetoothDevice) {
+        guard let address = device.addressString, disconnectNotifications[address] == nil else { return }
+        disconnectNotifications[address] = device.register(
+            forDisconnectNotification: self,
+            selector: #selector(deviceDisconnected(_:device:))
+        )
     }
 }

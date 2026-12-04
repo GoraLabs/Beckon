@@ -6,7 +6,7 @@ AirPods and similar headphones drift between an iPhone, an iPad and a Mac. macOS
 
 ## Status
 
-Stage 1: a project skeleton and a temporary menu that lists paired headphones and connects the one clicked. Connecting a real headphone has not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
+Stage 2: the menu lists your favourite headphones with their state, connects the one clicked with a time limit and one retry, and says plainly when it could not. Until the settings window exists, favourites and the primary are chosen from a temporary "Choose Favourites" submenu. Connecting a real headphone has not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
 
 ## Building
 
