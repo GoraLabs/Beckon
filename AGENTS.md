@@ -32,6 +32,7 @@ These apply to every coding or review agent working in this repository.
 The owner's keyboard, mouse and trackpad on the development Mac are Bluetooth devices.
 
 - Never disconnect, unpair or change any device that is not headphones. Filter by device class before acting in any test or script.
+- Input devices may be read: listing them, their class and their connected state is fine. They are not a valid connect test anyway, because they reconnect on their own.
 - Never unpair anything, including headphones.
 - Disconnecting headphones for a test interrupts the owner's audio. Keep it short and reconnect before you finish.
 - Do not commit device names, Bluetooth addresses or serial numbers. Use placeholders in docs, tests and logs.
@@ -49,6 +50,17 @@ The owner's keyboard, mouse and trackpad on the development Mac are Bluetooth de
 - Bluetooth behaviour counts as proven only against a real paired headphone on the development Mac: show the device disconnected, run the action, show it connected. Code inspection and mocked tests are not proof of Bluetooth behaviour.
 - Menu bar and settings behaviour counts as proven only by running the app and looking at it. Attach a screenshot when the change is visible.
 - Pulling headphones away from an iPhone or iPad cannot be proven by an agent, because it needs the other device in use. List it in the report as a check for the owner; do not claim it.
+
+### When no headphones are near the Mac
+
+Headphones are available only when the owner has said so. If your brief says they are not, or does not say:
+
+- Do not wait for them and do not report the task as blocked for that reason.
+- Prove everything that does not need them: the build, the tests, the interface by running the app, reading the paired device list, and the failure path, since calling an unreachable headphone must end in a clean failure.
+- Add each check you could not run to `docs/planning/hardware-checks.md` and list them in the pull request under "Deferred hardware checks".
+- The stage may then merge. Stage 6 of the roadmap runs the deferred checks later.
+
+Never mark a deferred check as passed, and never substitute a keyboard, mouse or trackpad for a headphone.
 
 ## Git
 

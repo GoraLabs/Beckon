@@ -2,6 +2,8 @@
 
 Stages run in order. A stage is done only when its exit gate is met with proof as defined in `AGENTS.md`. The stages touch the same files, so they are not run in parallel.
 
+Some exit gates need a real headphone near the development Mac. When the owner has said none are available, those parts are deferred as `AGENTS.md` describes, recorded in `hardware-checks.md`, and run in Stage 6. Each gate below marks them with "Needs a headphone".
+
 ## Stage 1: Project skeleton and connect spike
 
 Prove the core action before building around it.
@@ -13,27 +15,40 @@ Prove the core action before building around it.
 - A temporary menu that lists paired headphones and connects the one clicked.
 - A note in `docs/architecture/overview.md` on what was learned: how long a connection takes, and whether the Bluetooth permission survives a rebuild with the signing used.
 
-Exit gate: `scripts/check.sh` passes, and on the development Mac a paired headphone that is shown as disconnected becomes connected after clicking it in the menu. The pull request records the timing.
+Exit gate:
 
-If the connect call does not work on this macOS, stop here and report what was tried. Do not continue to Stage 2.
+- `scripts/check.sh` passes.
+- The menu lists the paired headphones with the right connected state.
+- Clicking a headphone that cannot be reached ends in a clean failure, not a hang.
+- Needs a headphone: clicking one that is shown as disconnected connects it, and the pull request records the timing.
+
+If the connect call is tried against a reachable headphone and does not work, stop and report what was tried. Do not continue to the next stage.
 
 ## Stage 2: Favourites, state and feedback
 
 - The call-back coordinator with timeout, one retry and a failure reason.
 - A preferences store for favourites and the primary device.
-- The real menu: favourites with their state, kept current from connect and disconnect notifications.
-- Menu bar icon states for idle, connecting, connected and failed.
+- The real menu: favourites with their state, kept current from connect and disconnect notifications. A connected device shows a tick and does nothing when clicked.
+- Menu bar icon states for idle, connecting, connected and failed. Failures show in the menu and icon only.
 - Tests for the coordinator using fake services.
 
-Exit gate: with two paired headphones as favourites, the menu shows the right state for each, updates when one connects or disconnects outside the app, and shows a plain failure message for a device that is switched off.
+Exit gate:
+
+- The coordinator tests pass.
+- The menu shows favourites with the right state, and a plain failure message for a device that cannot be reached.
+- Needs a headphone: with two paired headphones as favourites, the state of each updates when it connects or disconnects outside the app.
 
 ## Stage 3: Settings, hotkeys and launch at login
 
 - The settings window: choose favourites from all paired devices, choose the primary, record hotkeys, launch at login.
-- A global hotkey for the primary device and an optional one per favourite.
+- A global hotkey for the primary device and an optional one per favourite. No hotkey is set by default.
 - A visible message when a hotkey cannot be registered.
 
-Exit gate: with the app in the background and another app focused, the primary hotkey connects the primary headphone. After logging out and in, the app is running.
+Exit gate:
+
+- With the app in the background and another app focused, the primary hotkey starts a call-back, shown by the icon state.
+- Launch at login is registered with the system, shown in the system's login items.
+- Needs a headphone: that hotkey connects the primary headphone.
 
 ## Stage 4: Audio routing
 
@@ -41,7 +56,10 @@ Exit gate: with the app in the background and another app focused, the primary h
 - The per-device option to make the device the default input, output, or both after it connects.
 - Waiting for the audio device to appear before switching, with a timeout.
 
-Exit gate: with a built-in or other microphone as the default input, calling back a headphone with the option on makes it the default input and output, shown by the system's own sound settings.
+Exit gate:
+
+- The routing logic is covered by tests with a fake audio service.
+- Needs a headphone: with another microphone as the default input, calling back a headphone with the option on makes it the default input and output, shown by the system's own sound settings.
 
 ## Stage 5: Packaging and first release build
 
@@ -54,12 +72,22 @@ Exit gate: the zipped app, copied to a fresh location and opened as a new user w
 
 Publishing a release on GitHub is the owner's step and is not part of this stage.
 
+## Stage 6: Hardware verification
+
+Runs only after the owner has said headphones are near the development Mac.
+
+- Run every unticked agent check in `hardware-checks.md` on a real headphone.
+- Fix what fails, then run the check again.
+- Tick each check that passed and record the measured connection time in `docs/architecture/overview.md`.
+
+Exit gate: every agent check in `hardware-checks.md` is ticked, with the proof in the pull request. If the connect call itself does not work, stop and report; that is the project's main risk and the owner decides what happens next.
+
 ## Owner checks
 
-These cannot be proven by an agent. Each stage report lists the ones that apply.
+These cannot be proven by an agent. They are listed in `hardware-checks.md`, and the final report repeats the ones still open.
 
-- With the headphones playing on the iPhone or iPad, the hotkey on the Mac pulls them over (Stages 1 and 3).
-- Dictation with FluentVoice works on the first try after a call-back (Stage 4).
+- With the headphones playing on the iPhone or iPad, the hotkey on the Mac pulls them over.
+- Dictation with FluentVoice works on the first try after a call-back.
 
 ## Later, not planned
 

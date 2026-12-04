@@ -33,3 +33,23 @@ Proposed in the first analysis and carried into the project by the owner's go-ah
 ## 8. Public repository from the start (2026-12-03)
 
 Asked whether the GitHub repository should be private or public, the owner chose public.
+
+## 9. MIT licence, copyright GoraLabs (2026-12-03)
+
+Owner's words: "it's open source, free", and anyone who uses it as a base should "give us credit, that's it". MIT fits: it allows any use and requires the copyright notice to stay with copies. The copyright holder is the GoraLabs organisation. This settles the licence that decision 2 left open.
+
+## 10. Clicking a connected device does nothing (2026-12-03)
+
+A connected device shows a tick. The first version has no disconnect action, to keep the app to one action. Accepted by the owner from the recommendation.
+
+## 11. Failures show in the menu and icon only (2026-12-03)
+
+No system notifications in the first version, which avoids another permission prompt. Accepted by the owner from the recommendation.
+
+## 12. No default hotkey (2026-12-03)
+
+The user records the hotkey in settings, so nothing clashes out of the box. Accepted by the owner from the recommendation.
+
+## 13. Headphone proof may be deferred when no headphones are near the Mac (2026-12-03)
+
+The owner is not always at the development Mac with headphones. When the owner has said none are available, a stage may merge with its headphone checks deferred, as `AGENTS.md` describes. The owner says when headphones are available again, and Stage 6 of the roadmap then runs every deferred check. The owner's other Bluetooth devices (keyboard, mouse, trackpad) may be read but not disconnected.

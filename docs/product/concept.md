@@ -22,7 +22,7 @@ The owner first: one person, several pairs of headphones, one Mac that should wi
 
 - One icon in the menu bar. No Dock icon.
 - The menu lists the favourite devices, each with its state: connected here, not connected, connecting, or failed.
-- Clicking a device that is not connected calls it to this Mac.
+- Clicking a device that is not connected calls it to this Mac. A connected device shows a tick and does nothing when clicked.
 - Below the list: Settings and Quit.
 
 **Hotkeys**

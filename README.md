@@ -27,3 +27,7 @@ macOS 14 or later.
 ## Documentation
 
 Start at `docs/README.md`.
+
+## Licence
+
+MIT, copyright GoraLabs. Free to use and to build on; keep the copyright notice so the credit stays with it. See `LICENSE`.

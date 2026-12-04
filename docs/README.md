@@ -7,6 +7,7 @@
 | `architecture/overview.md` | Technology, the system frameworks used, permissions, resource budget and distribution |
 | `decisions.md` | Decisions the owner has made, with dates. Add to it; never rewrite an entry |
 | `planning/roadmap.md` | The build stages in order, each with an exit gate |
+| `planning/hardware-checks.md` | Checks that need a real headphone, deferred until one is near the Mac |
 | `planning/open-questions.md` | Things not yet decided, each with a recommendation |
 
 Read them in that order.
