@@ -35,7 +35,7 @@ Each service sits behind a protocol so the coordinator can be tested with fakes.
 ## Behaviour of a call-back
 
 1. The user clicks a device or presses a hotkey.
-2. If the device is already connected, apply audio routing if configured and stop.
+2. If the device is already shown as connected, do nothing (decision 10).
 3. Otherwise mark it as connecting and ask the Bluetooth service to open a connection.
 4. On the connect notification, apply audio routing, then mark it as connected.
 5. If nothing happens within the timeout, try once more, then mark it as failed with a reason.
