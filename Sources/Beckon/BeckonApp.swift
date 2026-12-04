@@ -33,13 +33,45 @@ final class AppModel {
             Task { await coordinator.callBack(id) }
         }
         launchAtLogin = LaunchAtLoginController(service: MainAppLoginItemService())
+    }
+
+    private var started = false
+
+    /// Starts the Bluetooth side, then the hotkeys, so a hotkey never fires
+    /// before the paired devices are known. The first Bluetooth call blocks the main
+    /// thread on the system's permission check: until the user answers the
+    /// prompt on first launch, and on the development Mac sometimes for minutes
+    /// after a rebuild. The menu bar shows the icon only once the app has
+    /// answered the system's handshake for it, so the menu bar label calls this
+    /// when it appears and the start waits a moment longer.
+    func startBluetooth() async {
+        guard !started else { return }
+        started = true
+        try? await Task.sleep(for: .seconds(1))
         coordinator.start()
         hotkeys.start()
     }
 }
 
+/// Opening Beckon again while it runs (from Finder, Spotlight or Launchpad)
+/// shows the settings window. Without this a user whose menu bar has no room
+/// for the icon would have no way in.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Set by the menu bar label, which always exists and can reach SwiftUI's
+    /// `openSettings` action.
+    static var openSettings: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Self.openSettings?()
+        SettingsWindow.bringToFront()
+        return false
+    }
+}
+
 @main
 struct BeckonApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -47,6 +79,7 @@ struct BeckonApp: App {
             BeckonMenu(coordinator: model.coordinator, hotkeys: model.hotkeys)
         } label: {
             MenuBarLabel(iconState: model.coordinator.iconState)
+                .task { await model.startBluetooth() }
         }
         .menuBarExtraStyle(.menu)
 
@@ -64,18 +97,18 @@ struct BeckonApp: App {
 /// The menu bar icon.
 struct MenuBarLabel: View {
     let iconState: CallBackCoordinator.IconState
-    #if DEBUG
     @Environment(\.openSettings) private var openSettings
-    #endif
 
     var body: some View {
         Image(systemName: Self.symbol(for: iconState))
             .accessibilityLabel(Self.accessibilityLabel(for: iconState))
-            #if DEBUG
             .task {
+                let openSettings = openSettings
+                AppDelegate.openSettings = { openSettings() }
+                #if DEBUG
                 if DebugLaunch.opensSettings { openSettings() }
+                #endif
             }
-            #endif
     }
 
     static func symbol(for state: CallBackCoordinator.IconState) -> String {
