@@ -102,15 +102,15 @@ Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachabl
 
 Measured on the same Mac, macOS 27.2, ad hoc signed, again with no headphone near the Mac.
 
-**Shape.** `CallBackCoordinator` in `BeckonCore` owns the favourites' state, the time limit, the retry and the failure wording. `PreferencesStore` keeps the favourites, in the order they were added, and the primary in `UserDefaults`. `BluetoothService` gained `observeConnections`, which `IOBluetoothService` backs with `registerForConnectNotifications:selector:` and a per-device `registerForDisconnectNotification:selector:`. Registering only reads; it never opens or closes a connection.
+**Shape.** `CallBackCoordinator` in `BeckonCore` owns the favourites' state, the time limit, the retry and the failure wording. `PreferencesStore` keeps the favourites, in the order they were added, and the primary in `UserDefaults`. `BluetoothService` gained `observeConnections`, which `IOBluetoothService` backs with `registerForConnectNotifications:selector:` and a per-device `registerForDisconnectNotification:selector:`. The connect notification is documented for new connections only, so devices already connected at launch get their disconnect notification registered directly. Registering only reads; it never opens or closes a connection.
 
-**Time limit and retry.** Each try ends at the first of: the service's answer, a connect notification for the device, or 20 s. A failure that might pass on a second try (unreachable, timed out, any system status) is retried once. A refusal (not paired, not a headphone) is not. A connect notification during a try ends it as connected.
+**Time limit and retry.** Each try ends at the first of: the service's answer, a connect notification for the device, or 20 s. A failure that might pass on a second try (unreachable, timed out, any system status) is retried once. A refusal (not paired, not a headphone) is not. A connect notification during a try ends it as connected. IOBluetooth has no way to cancel a page, so when the system has not yet answered the first request the service does not send a second one: the retry ends at once as timed out, and a late success still shows up through the connect notification.
 
-**Unreachable headphone, this time.** Unlike Stage 1, the system did not answer at all: no `connectionComplete` within the service's 30 s limit, for two different paired headphones. So each try ended on the coordinator's 20 s limit, and a call-back failed after about 42 s (two tries) with the plain message. Stage 1 saw status 10 after about 16 s. Why the system answered then and not now is not known; Stage 6 should look at it with a headphone that can answer.
+**Unreachable headphone, this time.** Unlike Stage 1, the system did not answer at all: no `connectionComplete` within the service's 30 s limit, for two different paired headphones. So the first try ended on the coordinator's 20 s limit, the retry was skipped because the first request was still with the system, and the call-back failed after about 21 s with the plain message. Stage 1 saw status 10 after about 16 s. Why the system answered then and not now is not known; Stage 6 should look at it with a headphone that can answer.
 
 | Case | Time | Result |
 | --- | --- | --- |
-| Paired headphone, not near the Mac, two tries | 42.5 s, twice | Menu shows "Could not reach … Are they in range and out of the case?" and the warning icon |
+| Paired headphone, not near the Mac | 21.3 s | Menu shows "Could not reach … Are they in range and out of the case?" and the warning icon |
 
 **Failure wording.** Unreachable, timed out and every system status share one message, because so far they have all meant "not in range". Status 10 is still unexplained; see `planning/hardware-checks.md`.
 

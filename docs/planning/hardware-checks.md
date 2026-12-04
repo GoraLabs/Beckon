@@ -9,7 +9,7 @@ Mark a check done only after watching it pass on real hardware.
 - [ ] Stage 1: clicking a paired headphone that is shown as disconnected connects it. Record how long it takes.
 - [ ] Stage 1: the Bluetooth permission survives a rebuild when the app is signed with a personal Apple Development identity. Stage 1 found that ad hoc signing does not keep it (see `docs/architecture/overview.md`). This check needs the owner's local signing file rather than a headphone.
 - [ ] Stage 1: a reachable headphone's connect call ends with a success status, and the menu shows it connected with the time taken.
-- [ ] Stage 2: with two paired headphones as favourites, the menu state of each updates when it connects or disconnects outside Beckon (for example from Control Center), without reopening the app.
+- [ ] Stage 2: with two paired headphones as favourites, the menu state of each updates when it connects or disconnects outside Beckon (for example from Control Center), without reopening the app. Include a headphone that was already connected when Beckon started, then disconnect it.
 - [ ] Stage 2: calling back a disconnected favourite shows "Connecting…" and the connecting icon, then a tick and the connected icon.
 - [ ] Stage 2: a reachable headphone that fails to connect shows the plain failure message. Note the status code from the log, so the wording for it can be settled.
 
