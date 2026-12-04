@@ -6,7 +6,7 @@ AirPods and similar headphones drift between an iPhone, an iPad and a Mac. macOS
 
 ## Status
 
-Stage 5: the first release build. The menu lists your favourite headphones with their state and connects the one clicked, with a time limit and one retry. A settings window chooses favourites from the paired devices, picks the primary, records global hotkeys (none by default), sets whether each headphone becomes the Mac's sound input, output or both once it connects, and turns launch at login on or off. Connecting and switching sound to a real headphone have not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
+Stage 5: the first release build. The menu lists your favourite headphones with their state and connects the one clicked, with a time limit and one retry. A settings window chooses favourites from the paired devices, picks the primary, records global hotkeys (none by default), sets whether each headphone becomes the Mac's sound input, output or both once it connects, and turns launch at login on or off. Stage 6 checked it with a real headphone: a call-back connects in one to two seconds. The checks still open are listed in `docs/planning/hardware-checks.md`.
 
 ## Installing
 
