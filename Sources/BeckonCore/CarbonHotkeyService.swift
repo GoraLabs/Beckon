@@ -34,7 +34,8 @@ public final class CarbonHotkeyService: HotkeyService {
             logger.notice("hotkey refused: reserved by the system")
             return .reservedBySystem
         }
-        installHandlerIfNeeded()
+        let handlerStatus = installHandlerIfNeeded()
+        guard handlerStatus == noErr else { return .system(status: handlerStatus) }
 
         let id = nextID
         nextID += 1
@@ -71,8 +72,8 @@ public final class CarbonHotkeyService: HotkeyService {
         onPress?(target)
     }
 
-    private func installHandlerIfNeeded() {
-        guard handlerRef == nil else { return }
+    private func installHandlerIfNeeded() -> OSStatus {
+        guard handlerRef == nil else { return noErr }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(
             GetApplicationEventTarget(),
@@ -85,6 +86,7 @@ public final class CarbonHotkeyService: HotkeyService {
         if status != noErr {
             logger.error("hotkey handler not installed: status \(status, privacy: .public)")
         }
+        return status
     }
 
     /// True when an enabled system shortcut in Keyboard settings uses the same

@@ -90,6 +90,14 @@ struct SettingsView: View {
             launchAtLogin.refresh()
         }
         .onDisappear { recorder.stop() }
+        // Leaving the window ends a recording, so hotkeys are never left paused.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            recorder.stop()
+        }
+        // The user may have changed Login Items in System Settings meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            launchAtLogin.refresh()
+        }
     }
 
     private var primaryBinding: Binding<BluetoothDeviceID?> {
@@ -194,6 +202,8 @@ struct HotkeyRecorder: View {
                 .accessibilityLabel("Remove hotkey")
             }
         }
+        // For example when its favourite is removed while recording.
+        .onDisappear { if isRecording { recorder.stop() } }
     }
 
     private var title: String {
