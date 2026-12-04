@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Nothing here is built yet, and the API names below must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton, the Bluetooth service and a temporary menu; the rest is not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -72,3 +72,28 @@ State changes come from system notifications. Nothing polls.
 | Ad hoc signed builds lose the Bluetooth permission on every rebuild | Development is slow until a stable local signing identity is used | Stage 1 |
 | The headphones connect but macOS does not expose their microphone at once | Audio routing must wait for the audio device to appear | Stage 4 |
 | A global hotkey clashes with another app | The user picks another; the settings window must say when registration fails | Stage 3 |
+
+## What Stage 1 learned
+
+Measured on the development Mac, macOS 27.2, Xcode 27.2, with the app ad hoc signed. No headphone was near the Mac, so nothing here shows a successful connection yet.
+
+**Project layout.** `BeckonCore` is a framework with the Bluetooth service protocol, the IOBluetooth implementation and the temporary menu model. `Beckon` is the menu bar app. `BeckonCoreTests` tests the core without a host app, so the tests never touch Bluetooth.
+
+**The connect call.** `IOBluetoothDevice.openConnection(_:withPageTimeout:authenticationRequired:)` with a target returns at once and later calls `connectionComplete(_:status:)` on the main run loop. On macOS 27 the system log shows IOBluetooth handing the request to CoreBluetooth's classic manager.
+
+**How long a connection takes.**
+
+| Case | Time | Result |
+| --- | --- | --- |
+| Paired headphone, not near the Mac | 16.3 s to 16.4 s over three attempts | `connectionComplete` with status 10. The menu shows a plain failure |
+| Paired headphone that answers | Not measured yet | Deferred to Stage 6, see `planning/hardware-checks.md` |
+
+The page timeout passed to the call (about 5.1 s) did not shorten the failure: the system answered after about 16 s either way. Beckon keeps its own 30 second limit as a safety net, so an attempt can never hang even if the callback never comes. The first try used a 15 second limit, which fired just before the system's answer; that is why the limit is now longer than the system's own failure time. The system can still call back after Beckon has given up, so the service keeps the callback target alive until it does.
+
+Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachable" (page timeout 0x04, connection timeout 0x08, host timeout 0x10). It shows as a generic failure for now. Stage 2's coordinator should decide how to word it once a reachable headphone has been tried.
+
+**Bluetooth permission and signing.** With ad hoc signing the permission does not survive a rebuild: the system asked again after each of two rebuilds. Each ad hoc build has a new code signature, which the permission is tied to. A stable identity should keep it; `Config/Signing.xcconfig` explains how to point the build at a personal Apple Development identity through the uncommitted `Config/Signing.local.xcconfig`. That case is still to be checked.
+
+**Menu bar.** On macOS 27 the status item is drawn by the system, not in the app's own windows, so it does not appear in the app's accessibility tree. The icon and menu were checked by running the app and looking at them.
+
+**Idle cost.** After the failed attempt the app sat at 0.0% CPU. Memory was about 87 MB resident with the menu built once, over the 40 MB target; Stage 5 measures and works on that.
