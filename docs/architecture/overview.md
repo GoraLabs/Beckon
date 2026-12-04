@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Stage 4 built audio routing. Stage 5 built the release build and the icons. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Stage 4 built audio routing. Stage 5 built the release build and the icons. Stage 6 tested call-backs and audio routing on one reachable headphone. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -86,7 +86,7 @@ Measured on the development Mac, macOS 27.2, Xcode 27.2, with the app ad hoc sig
 | Case | Time | Result |
 | --- | --- | --- |
 | Paired headphone, not near the Mac | 16.3 s to 16.4 s over three attempts | `connectionComplete` with status 10. The menu shows a plain failure |
-| Paired headphone that answers | Not measured yet | Deferred to Stage 6, see `planning/hardware-checks.md` |
+| Paired headphone that answers | Measured in Stage 6: 0.95 s to 1.69 s | See "What Stage 6 learned" below |
 
 The page timeout passed to the call (about 5.1 s) did not shorten the failure: the system answered after about 16 s either way. Beckon keeps its own 30 second limit as a safety net, so an attempt can never hang even if the callback never comes. The first try used a 15 second limit, which fired just before the system's answer; that is why the limit is now longer than the system's own failure time. The system can still call back after Beckon has given up, so the service keeps the callback target alive until it does.
 
@@ -187,3 +187,31 @@ Stage 1's 87 MB was resident size, which counts pages of system frameworks share
 Opening the settings window once adds about 16 MB to 22 MB that stays after the window closes. `heap` shows where: the ColorSync colour conversion tables macOS builds to draw a window grow from 15 to 36 blocks of 272 KB, and the rest is SwiftUI and AppKit state for the window and Swift metadata, which SwiftUI keeps for the life of the app. Removing the settings view from the closed window freed only 1 MB, so that change was not kept. The menu bar menu does not add memory: the system draws it. The budget applies to idle after launch, and the 43 MB after the settings window has been used is known and accepted (decision 15).
 
 **Icons.** The app icon is drawn by `scripts/make-icon.swift` with plain paths: headphones with an arrow calling them in, on a blue square. SF Symbols may not be used in app icons, so the symbol set is not used there. The menu bar keeps SF Symbols (`headphones`, `arrow.triangle.2.circlepath`, `headphones.circle.fill`, `exclamationmark.triangle`): they are template images, follow the menu bar's light and dark appearance and match the system's own icons. That is their final form.
+
+## What Stage 6 learned
+
+Measured on the development Mac, macOS 27.2, with one pair of Apple headphones near the Mac and connected to it at the start. The app was signed with the owner's Apple Development identity through the uncommitted local signing file. A second paired headphone was out of range the whole time. The pointer was never used: menu items were pressed through accessibility, and hotkeys were posted as one synthetic key event each.
+
+**The connect call works.** `openConnection` with a target called back `connectionComplete` with success in all five call-backs to the reachable headphone.
+
+| How the call-back started | Build | Connected after | Sound route |
+| --- | --- | --- | --- |
+| Menu click | Debug | 1.69 s | Leave unchanged |
+| Menu click | Debug | 0.95 s | Input and output |
+| Primary hotkey, another app in front | Debug | 1.26 s | Input and output |
+| The headphone's own hotkey, another app in front | Debug | 0.97 s | Input only |
+| Primary hotkey, another app in front | Release, from a fresh folder | 1.60 s | Output only |
+
+The time is from the connect request to the system's answer, as Beckon logs it. A hotkey press reached Beckon within 16 ms. With a sound route set, the connected state waits for the route: in the hotkey run the icon showed connected 0.83 s after the system's answer, and in a menu click run the tick was visible by 1.49 s (the first read that saw it) (the audio devices themselves appeared 0.51 s to 0.58 s after it). The 27 s success seen in Stage 2 did not happen again; the 30 s and 35 s limits stay, since they only matter when the system is slow to answer.
+
+**Out of range.** The headphone that was out of range ended as timed out after 30.9 s: the system did not answer within the service's limit, so there was no status code. The retry was skipped because the first request was still with the system, and the menu showed the plain failure message. Stage 1's status 10 was not seen.
+
+**Audio devices.** The headphone's input and output Core Audio devices appeared together, 0.51 s to 0.58 s after the connection, in four call-backs. The 10 s limit is ample. Beckon set the asked-for defaults about 0.5 s after the connection.
+
+**macOS switches sound to the headphone on its own.** When the headphone connected, macOS made it the default output, and the default input too, whatever Beckon's option was. With "Leave unchanged" Beckon changed nothing and both defaults still moved. With "Use as input" only, Beckon set the input and macOS moved the output. With "Use as output" only, Beckon set the output and macOS moved the input. (This Mac has no other microphone, so with the headphone gone it had no default input at all.) Beckon's option therefore only adds to what macOS does; it cannot keep a side where it was. Whether Beckon should put the other side back is a question for the owner; the Stage 4 checks that expect a side to stay put are left open in `planning/hardware-checks.md`.
+
+**State after a disconnect outside Beckon.** The menu followed a connect made outside Beckon within 0.1 s, and a disconnect within 4 s: the disconnect notification arrives a moment after the link drops. A hotkey pressed in that gap does nothing, because Beckon still shows the device as connected (decision 10). Seen once, 0.45 s after a disconnect; the same hotkey pressed again after the menu had caught up connected the headphone (the 1.26 s row above).
+
+**Bluetooth permission with a stable identity.** Signed with an Apple Development identity, a rebuild with a new code signature kept the permission: the log shows the system's "approved" 1.25 s after launch and no permission prompt request. The release build signed the same way was approved too. Launched with `open`, Beckon asks for the permission itself; launched by a tool, the system attributes the request to that tool (Stage 5).
+
+**Hidden menu bar item.** While an app with many menus was in front, Beckon's menu bar item was hidden and its menu could not be read or pressed through accessibility. The hotkeys kept working.
