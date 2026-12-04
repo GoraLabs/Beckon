@@ -33,12 +33,12 @@ final class AppModel {
             Task { await coordinator.callBack(id) }
         }
         launchAtLogin = LaunchAtLoginController(service: MainAppLoginItemService())
-        hotkeys.start()
     }
 
     private var started = false
 
-    /// Starts the Bluetooth side. The first Bluetooth call blocks the main
+    /// Starts the Bluetooth side, then the hotkeys, so a hotkey never fires
+    /// before the paired devices are known. The first Bluetooth call blocks the main
     /// thread on the system's permission check: until the user answers the
     /// prompt on first launch, and on the development Mac sometimes for minutes
     /// after a rebuild. The menu bar shows the icon only once the app has
@@ -49,6 +49,7 @@ final class AppModel {
         started = true
         try? await Task.sleep(for: .seconds(1))
         coordinator.start()
+        hotkeys.start()
     }
 }
 
