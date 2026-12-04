@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import BeckonCore
 
@@ -29,79 +30,35 @@ import Testing
     }
 }
 
+@Suite struct RetryTests {
+    @Test func onlyFailuresThatMightPassAreRetried() {
+        #expect(ConnectFailure.unreachable.isWorthRetrying)
+        #expect(ConnectFailure.timedOut.isWorthRetrying)
+        #expect(ConnectFailure.system(status: 10).isWorthRetrying)
+        #expect(!ConnectFailure.notPaired.isWorthRetrying)
+        #expect(!ConnectFailure.notAHeadphone.isWorthRetrying)
+    }
+}
+
 @MainActor
-@Suite struct SpikeMenuModelTests {
-    @Test func listsOnlyHeadphonesWithConnectedState() {
-        let service = FakeBluetoothService(devices: [
-            Fixtures.device("Keyboard", Fixtures.keyboard, connected: true),
-            Fixtures.device("B", Fixtures.headphones, connected: true),
-            Fixtures.device("A", Fixtures.headset),
-            Fixtures.device("Mouse", Fixtures.mouse, connected: true),
-        ])
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
+@Suite struct PreferencesStoreTests {
+    @Test func userDefaultsStoreKeepsFavouritesInOrderAndThePrimary() throws {
+        let suite = "BeckonTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        #expect(model.rows.map(\.device.name) == ["A", "B"])
-        #expect(model.rows.map(\.state) == [.notConnected, .connected])
-    }
+        let store = UserDefaultsPreferencesStore(defaults: defaults)
+        #expect(store.favourites.isEmpty)
+        #expect(store.primary == nil)
 
-    @Test func clickingDisconnectedHeadphoneConnectsIt() async {
-        let headphone = Fixtures.device("A", Fixtures.headphones)
-        let service = FakeBluetoothService(devices: [headphone], outcome: .connected(after: .milliseconds(2300)))
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
+        store.favourites = [BluetoothDeviceID("b"), BluetoothDeviceID("a")]
+        store.primary = BluetoothDeviceID("a")
 
-        await model.select(headphone.id)
+        let reloaded = UserDefaultsPreferencesStore(defaults: defaults)
+        #expect(reloaded.favourites == [BluetoothDeviceID("b"), BluetoothDeviceID("a")])
+        #expect(reloaded.primary == BluetoothDeviceID("a"))
 
-        #expect(service.connectCalls == [headphone.id])
-        #expect(model.rows.first?.state == .connectedAfter(.milliseconds(2300)))
-    }
-
-    @Test func unreachableHeadphoneEndsInFailure() async {
-        let headphone = Fixtures.device("A", Fixtures.headphones)
-        let service = FakeBluetoothService(devices: [headphone], outcome: .failed(.unreachable))
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
-
-        await model.select(headphone.id)
-
-        #expect(model.rows.first?.state == .failed(.unreachable))
-    }
-
-    @Test func clickingConnectedHeadphoneDoesNothing() async {
-        let headphone = Fixtures.device("A", Fixtures.headphones, connected: true)
-        let service = FakeBluetoothService(devices: [headphone])
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
-
-        await model.select(headphone.id)
-
-        #expect(service.connectCalls.isEmpty)
-        #expect(model.rows.first?.state == .connected)
-    }
-
-    @Test func neverConnectsNonHeadphones() async {
-        let keyboard = Fixtures.device("Keyboard", Fixtures.keyboard)
-        let service = FakeBluetoothService(devices: [keyboard])
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
-
-        await model.select(keyboard.id)
-
-        #expect(service.connectCalls.isEmpty)
-    }
-
-    @Test func failedHeadphoneCanBeRetried() async {
-        let headphone = Fixtures.device("A", Fixtures.headphones)
-        let service = FakeBluetoothService(devices: [headphone], outcome: .failed(.timedOut))
-        let model = SpikeMenuModel(service: service)
-        model.refresh()
-
-        await model.select(headphone.id)
-        service.outcome = .connected(after: .seconds(1))
-        await model.select(headphone.id)
-
-        #expect(service.connectCalls.count == 2)
-        #expect(model.rows.first?.state == .connectedAfter(.seconds(1)))
+        reloaded.primary = nil
+        #expect(UserDefaultsPreferencesStore(defaults: defaults).primary == nil)
     }
 }

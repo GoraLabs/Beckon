@@ -11,14 +11,11 @@ public enum ConnectFailure: Error, Hashable, Sendable {
     /// The system reported another error, with its raw status code.
     case system(status: Int32)
 
-    /// A plain message for the menu.
-    public var message: String {
+    /// True when trying again could help: the device may simply not have answered.
+    public var isWorthRetrying: Bool {
         switch self {
-        case .notPaired: "This device is no longer paired with this Mac."
-        case .notAHeadphone: "Beckon only connects headphones."
-        case .unreachable: "Could not reach it. Is it in range and out of the case?"
-        case .timedOut: "No answer in time. Is it in range and out of the case?"
-        case .system(let status): "Could not connect. Is it in range and out of the case? (error \(status))"
+        case .notPaired, .notAHeadphone: false
+        case .unreachable, .timedOut, .system: true
         }
     }
 }
@@ -40,6 +37,22 @@ public protocol BluetoothService: AnyObject {
     /// Opens a connection to a paired headphone. Implementations must refuse
     /// any device that is not a headphone (see `ConnectPolicy`).
     func connect(_ id: BluetoothDeviceID) async -> ConnectOutcome
+
+    /// Starts reporting connects and disconnects of paired devices, including
+    /// ones made outside Beckon. Reading only: observing never changes a device.
+    /// The handler runs on the main actor.
+    func observeConnections(_ onChange: @escaping @MainActor (ConnectionChange) -> Void)
+}
+
+/// A paired device connected or disconnected.
+public struct ConnectionChange: Hashable, Sendable {
+    public let id: BluetoothDeviceID
+    public let isConnected: Bool
+
+    public init(id: BluetoothDeviceID, isConnected: Bool) {
+        self.id = id
+        self.isConnected = isConnected
+    }
 }
 
 /// The safety rule that decides whether Beckon may act on a device at all.

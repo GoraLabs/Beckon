@@ -20,6 +20,7 @@ public final class IOBluetoothService: BluetoothService {
     /// target after Beckon has given up on it, so the target stays alive until then.
     private var pending: Set<ConnectionAttempt> = []
     private let logger = Logger(subsystem: "com.goralabs.Beckon", category: "bluetooth")
+    private var observer: ConnectionObserver?
 
     public init(pageTimeout: BluetoothHCIPageTimeout = 0x2000, timeLimit: Duration = .seconds(30)) {
         self.pageTimeout = pageTimeout
@@ -64,6 +65,13 @@ public final class IOBluetoothService: BluetoothService {
             logger.notice("connect failed after \(elapsed.description, privacy: .public): \(String(describing: failure), privacy: .public)")
             return .failed(failure)
         }
+    }
+
+    public func observeConnections(_ onChange: @escaping @MainActor (ConnectionChange) -> Void) {
+        guard observer == nil else { return }
+        let observer = ConnectionObserver(onChange: onChange)
+        self.observer = observer
+        observer.start()
     }
 
     private static func snapshot(_ device: IOBluetoothDevice) -> BluetoothDevice? {
@@ -145,5 +153,60 @@ private final class ConnectionAttempt: NSObject {
         default:
             .failure(.system(status: status))
         }
+    }
+}
+
+/// Turns IOBluetooth's connect and disconnect notifications into
+/// `ConnectionChange` values. Only registers for notifications; it never
+/// opens or closes a connection, so it is safe for every device class.
+@MainActor
+private final class ConnectionObserver: NSObject {
+    private let onChange: @MainActor (ConnectionChange) -> Void
+    private var connectNotification: IOBluetoothUserNotification?
+    /// One disconnect notification per connected device, keyed by address.
+    private var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
+
+    init(onChange: @escaping @MainActor (ConnectionChange) -> Void) {
+        self.onChange = onChange
+    }
+
+    func start() {
+        // The system also sends this for devices that are already connected when
+        // registering, which sets up their disconnect notifications.
+        connectNotification = IOBluetoothDevice.register(
+            forConnectNotifications: self,
+            selector: #selector(deviceConnected(_:device:))
+        )
+    }
+
+    // The queue these arrive on is not documented, so hop to the main actor.
+    // The device object is only read there, to register for its disconnect.
+    @objc(deviceConnected:device:)
+    nonisolated func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        nonisolated(unsafe) let device = device
+        Task { @MainActor in self.connected(device) }
+    }
+
+    @objc(deviceDisconnected:device:)
+    nonisolated func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        nonisolated(unsafe) let device = device
+        Task { @MainActor in self.disconnected(device) }
+    }
+
+    private func connected(_ device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        if disconnectNotifications[address] == nil {
+            disconnectNotifications[address] = device.register(
+                forDisconnectNotification: self,
+                selector: #selector(deviceDisconnected(_:device:))
+            )
+        }
+        onChange(ConnectionChange(id: BluetoothDeviceID(address), isConnected: true))
+    }
+
+    private func disconnected(_ device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        disconnectNotifications.removeValue(forKey: address)?.unregister()
+        onChange(ConnectionChange(id: BluetoothDeviceID(address), isConnected: false))
     }
 }

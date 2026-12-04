@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton, the Bluetooth service and a temporary menu; the rest is not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Settings, hotkeys and audio routing are not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -97,3 +97,23 @@ Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachabl
 **Menu bar.** On macOS 27 the status item is drawn by the system, not in the app's own windows, so it does not appear in the app's accessibility tree. The icon and menu were checked by running the app and looking at them.
 
 **Idle cost.** After the failed attempt the app sat at 0.0% CPU. Memory was about 87 MB resident with the menu built once, over the 40 MB target; Stage 5 measures and works on that.
+
+## What Stage 2 learned
+
+Measured on the same Mac, macOS 27.2, ad hoc signed, again with no headphone near the Mac.
+
+**Shape.** `CallBackCoordinator` in `BeckonCore` owns the favourites' state, the time limit, the retry and the failure wording. `PreferencesStore` keeps the favourites, in the order they were added, and the primary in `UserDefaults`. `BluetoothService` gained `observeConnections`, which `IOBluetoothService` backs with `registerForConnectNotifications:selector:` and a per-device `registerForDisconnectNotification:selector:`. Registering only reads; it never opens or closes a connection.
+
+**Time limit and retry.** Each try ends at the first of: the service's answer, a connect notification for the device, or 20 s. A failure that might pass on a second try (unreachable, timed out, any system status) is retried once. A refusal (not paired, not a headphone) is not. A connect notification during a try ends it as connected.
+
+**Unreachable headphone, this time.** Unlike Stage 1, the system did not answer at all: no `connectionComplete` within the service's 30 s limit, for two different paired headphones. So each try ended on the coordinator's 20 s limit, and a call-back failed after about 42 s (two tries) with the plain message. Stage 1 saw status 10 after about 16 s. Why the system answered then and not now is not known; Stage 6 should look at it with a headphone that can answer.
+
+| Case | Time | Result |
+| --- | --- | --- |
+| Paired headphone, not near the Mac, two tries | 42.5 s, twice | Menu shows "Could not reach … Are they in range and out of the case?" and the warning icon |
+
+**Failure wording.** Unreachable, timed out and every system status share one message, because so far they have all meant "not in range". Status 10 is still unexplained; see `planning/hardware-checks.md`.
+
+**Choosing favourites before Stage 3.** A temporary "Choose Favourites" submenu lists paired headphones, ticks the favourites, and has a "Primary" section. The settings window replaces it in Stage 3.
+
+**Idle cost.** After two failed call-backs the app sat at 0.0% CPU with 28 MB of memory, as reported by `top`.
