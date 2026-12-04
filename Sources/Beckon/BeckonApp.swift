@@ -1,25 +1,48 @@
 import BeckonCore
 import SwiftUI
 
+/// Everything the app keeps alive: the call-back coordinator, the hotkeys and
+/// the launch at login switch.
+@MainActor
+final class AppModel {
+    let coordinator: CallBackCoordinator
+    let hotkeys: HotkeyController
+    let launchAtLogin: LaunchAtLoginController
+
+    init() {
+        let store = UserDefaultsPreferencesStore()
+        let coordinator = CallBackCoordinator(service: IOBluetoothService(), store: store)
+        self.coordinator = coordinator
+        hotkeys = HotkeyController(service: CarbonHotkeyService(), store: store) { [weak coordinator] id in
+            guard let coordinator else { return }
+            Task { await coordinator.callBack(id) }
+        }
+        launchAtLogin = LaunchAtLoginController(service: MainAppLoginItemService())
+        coordinator.start()
+        hotkeys.start()
+    }
+}
+
 @main
 struct BeckonApp: App {
-    @State private var coordinator: CallBackCoordinator = {
-        let coordinator = CallBackCoordinator(
-            service: IOBluetoothService(),
-            store: UserDefaultsPreferencesStore()
-        )
-        coordinator.start()
-        return coordinator
-    }()
+    @State private var model = AppModel()
 
     var body: some Scene {
         MenuBarExtra {
-            BeckonMenu(coordinator: coordinator)
+            BeckonMenu(coordinator: model.coordinator, hotkeys: model.hotkeys)
         } label: {
-            Image(systemName: Self.symbol(for: coordinator.iconState))
-                .accessibilityLabel(Self.accessibilityLabel(for: coordinator.iconState))
+            Image(systemName: Self.symbol(for: model.coordinator.iconState))
+                .accessibilityLabel(Self.accessibilityLabel(for: model.coordinator.iconState))
         }
         .menuBarExtraStyle(.menu)
+
+        Settings {
+            SettingsView(
+                coordinator: model.coordinator,
+                hotkeys: model.hotkeys,
+                launchAtLogin: model.launchAtLogin
+            )
+        }
     }
 
     static func symbol(for state: CallBackCoordinator.IconState) -> String {
@@ -41,10 +64,12 @@ struct BeckonApp: App {
     }
 }
 
-/// The menu: favourites with their state, then the temporary favourites
-/// chooser, then Quit.
+/// The menu: favourites with their state, a note when a hotkey is not
+/// working, then Settings and Quit.
 struct BeckonMenu: View {
     let coordinator: CallBackCoordinator
+    let hotkeys: HotkeyController
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Group {
@@ -60,9 +85,16 @@ struct BeckonMenu: View {
                     }
                 }
             }
+            if !hotkeys.failures.isEmpty {
+                Divider()
+                Text("A hotkey is not working. Choose another in Settings.")
+            }
             Divider()
-            FavouritesChooser(coordinator: coordinator)
-            Divider()
+            Button("Settings…") {
+                openSettings()
+                SettingsWindow.bringToFront()
+            }
+            .keyboardShortcut(",")
             Button("Quit Beckon") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
@@ -91,36 +123,6 @@ struct FavouriteRow: View {
         switch favourite.state {
         case .connecting: "\(favourite.device.name) — Connecting…"
         case .notConnected, .connected, .failed: favourite.device.name
-        }
-    }
-}
-
-/// Temporary way to choose favourites and the primary until the settings
-/// window arrives in Stage 3. Offers paired headphones only.
-struct FavouritesChooser: View {
-    let coordinator: CallBackCoordinator
-
-    var body: some View {
-        Menu("Choose Favourites") {
-            if coordinator.pairedHeadphones.isEmpty {
-                Text("No paired headphones")
-            }
-            ForEach(coordinator.pairedHeadphones) { device in
-                Toggle(device.name, isOn: Binding(
-                    get: { coordinator.isFavourite(device.id) },
-                    set: { _ in coordinator.toggleFavourite(device.id) }
-                ))
-            }
-            if !coordinator.favourites.isEmpty {
-                Divider()
-                Text("Primary")
-                ForEach(coordinator.favourites) { favourite in
-                    Toggle(favourite.device.name, isOn: Binding(
-                        get: { favourite.isPrimary },
-                        set: { isOn in coordinator.setPrimary(isOn ? favourite.id : nil) }
-                    ))
-                }
-            }
         }
     }
 }

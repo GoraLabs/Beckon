@@ -43,9 +43,9 @@ import Testing
         #expect(coordinator.favourites.map(\.device.name) == ["A"])
     }
 
-    @Test func chooserOffersOnlyPairedHeadphones() {
+    @Test func settingsOfferEveryPairedDeviceByName() {
         let (coordinator, _, _) = make([keyboard, b, a], favourites: [])
-        #expect(coordinator.pairedHeadphones.map(\.name) == ["A", "B"])
+        #expect(coordinator.pairedDevices.map(\.name) == ["A", "B", "Keyboard"])
     }
 
     // MARK: Call-back

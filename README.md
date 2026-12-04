@@ -6,7 +6,7 @@ AirPods and similar headphones drift between an iPhone, an iPad and a Mac. macOS
 
 ## Status
 
-Stage 2: the menu lists your favourite headphones with their state, connects the one clicked with a time limit and one retry, and says plainly when it could not. Until the settings window exists, favourites and the primary are chosen from a temporary "Choose Favourites" submenu. Connecting a real headphone has not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
+Stage 3: the menu lists your favourite headphones with their state and connects the one clicked, with a time limit and one retry. A settings window chooses favourites from the paired devices, picks the primary, records global hotkeys (none by default) and turns launch at login on or off. Connecting a real headphone has not been proven yet; see `docs/planning/roadmap.md` and `docs/planning/hardware-checks.md`.
 
 ## Building
 
@@ -21,7 +21,7 @@ Builds are ad hoc signed, so macOS asks for the Bluetooth permission again after
 
 ## What it does (first version)
 
-- Lives in the menu bar, no Dock icon, starts at login.
+- Lives in the menu bar, no Dock icon, and can start at login.
 - Lists the paired devices you marked as favourites, with their connected state.
 - Click a device, or press a global hotkey, to connect it to this Mac.
 - Optionally makes the device the Mac's audio input and output once it connects.

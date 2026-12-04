@@ -43,8 +43,9 @@ public final class CallBackCoordinator {
 
     /// Paired favourites, primary first, then in the order they were added.
     public private(set) var favourites: [Favourite] = []
-    /// Every paired headphone, for choosing favourites.
-    public private(set) var pairedHeadphones: [BluetoothDevice] = []
+    /// Every paired device of any class, by name, for choosing favourites.
+    /// Only headphones can be called back; other devices show their state.
+    public private(set) var pairedDevices: [BluetoothDevice] = []
     public private(set) var iconState: IconState = .idle
     /// Every favourite, paired or not, as stored. Kept here so views observe it.
     public private(set) var favouriteIDs: [BluetoothDeviceID] = []
@@ -200,8 +201,7 @@ public final class CallBackCoordinator {
             guard let device = paired.first(where: { $0.id == id }) else { return nil }
             return Favourite(device: device, state: state(of: device), isPrimary: id == primary)
         }
-        pairedHeadphones = paired
-            .filter(\.isHeadphone)
+        pairedDevices = paired
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         iconState = Self.iconState(for: favourites.map(\.state))
     }
