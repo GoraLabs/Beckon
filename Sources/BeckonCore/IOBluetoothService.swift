@@ -88,7 +88,8 @@ public final class IOBluetoothService: BluetoothService {
         guard let address = device.addressString else { return nil }
         return BluetoothDevice(
             id: BluetoothDeviceID(address),
-            name: device.nameOrAddress ?? "Unnamed device",
+            // Never fall back to the address: it is private and would show in the interface.
+            name: device.name ?? "Unnamed device",
             deviceClass: BluetoothDeviceClass(major: device.deviceClassMajor, minor: device.deviceClassMinor),
             isConnected: device.isConnected()
         )

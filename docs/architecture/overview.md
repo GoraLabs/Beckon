@@ -1,6 +1,6 @@
 # Architecture overview
 
-This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Settings, hotkeys and audio routing are not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
+This describes the intended shape. Stage 1 built the project skeleton and the Bluetooth service. Stage 2 built the call-back coordinator, the preferences store and the real menu with its icon states. Stage 3 built the settings window, global hotkeys and launch at login. Audio routing is not built yet. API names must be checked against current Apple documentation for the installed SDK before use.
 
 ## Technology
 
@@ -24,7 +24,7 @@ Settings ──────┘            │
 | --- | --- | --- |
 | Bluetooth service | List paired devices, report connected state, open a connection, notify on connect and disconnect | `IOBluetooth` (`IOBluetoothDevice`: paired devices, `isConnected`, `openConnection`, connect and disconnect notifications) |
 | Audio routing service | After a device connects, find its audio device and make it the default input or output | Core Audio hardware properties for the default input and output device |
-| Hotkeys | Register global hotkeys and report presses | Carbon hot key registration, likely through the `KeyboardShortcuts` package. This route needs no Accessibility permission |
+| Hotkeys | Register global hotkeys and report presses | Carbon hot key registration (`RegisterEventHotKey`), called directly. This route needs no Accessibility permission |
 | Call-back coordinator | The only place with logic: start an attempt, time it out, retry once, apply audio routing, publish state | None. Plain Swift, testable without hardware |
 | Menu bar menu | Show favourites and state, start a call-back | SwiftUI `MenuBarExtra` |
 | Settings window | Favourites, primary device, hotkeys, options, launch at login | SwiftUI; `SMAppService` for launch at login |
@@ -120,3 +120,29 @@ That 27 s success is why the limits are now 30 s and 35 s instead of 20 s. It is
 **Choosing favourites before Stage 3.** A temporary "Choose Favourites" submenu lists paired headphones, ticks the favourites, and has a "Primary" section. The settings window replaces it in Stage 3.
 
 **Idle cost.** After two failed call-backs the app sat at 0.0% CPU with 28 MB of memory, as reported by `top`.
+
+## What Stage 3 learned
+
+Measured on the same Mac, macOS 27.2, ad hoc signed. No headphone was available.
+
+**Shape.** `HotkeyController` in `BeckonCore` keeps the recorded hotkeys registered and turns a press into a call-back: the primary hotkey calls whichever favourite is the primary at the time, and a favourite's own hotkey calls that favourite. `CarbonHotkeyService` registers them; `LaunchAtLoginController` wraps `SMAppService.mainApp`. Both sit behind protocols and are tested with fakes. The preferences store keeps the hotkeys as JSON in `UserDefaults`. The settings window replaces the temporary "Choose Favourites" submenu.
+
+**Hotkeys without a package.** The `KeyboardShortcuts` package was the likely route, but it does not report when the system refuses a registration, and the stage needs a visible message for that. Calling `RegisterEventHotKey` directly is about a hundred lines, needs no Accessibility permission and adds no dependency.
+
+**When a hotkey cannot be registered.** There are three cases, and only the first two can be detected:
+
+| Case | How Beckon finds out | Message |
+| --- | --- | --- |
+| Another app claimed it exclusively | `RegisterEventHotKey` with `kEventHotKeyExclusive` returns `eventHotKeyExistsErr` (-9878). Checked with a helper process holding the same shortcut | "Another app already uses this shortcut. Choose another." |
+| macOS uses it (Keyboard settings shortcuts) | `CopySymbolicHotKeys` lists it as enabled | "macOS already uses this shortcut. Choose another." |
+| Another app registered it without the exclusive flag | Not detectable: Carbon lets several apps register the same shortcut and notifies all of them | None |
+
+A shortcut that another app or macOS holds also never reaches the recorder, because the system delivers it to the holder first. So these failures show up mostly at launch, for a shortcut that worked when it was recorded. The menu then says "A hotkey is not working. Choose another in Settings." and the settings window shows the reason under that hotkey. Recording a shortcut Beckon already uses for another device is refused and not saved.
+
+**Settings window from a menu bar app.** `openSettings()` opens the window but does not reliably bring it in front: activation is only a request on macOS 14 and later, and the window sometimes opened behind the focused app. Beckon also orders the window to the front itself, every time Settings is chosen, including when the window is already open.
+
+**Launch at login.** Off until the user turns it on. `SMAppService.mainApp.register()` worked with the ad hoc signed build, and the app appeared under Open at Login in System Settings. Turning it off unregisters it; the system keeps a disabled record of the app, as it does for every app that was ever registered.
+
+**Hotkey timing.** With Finder focused, pressing the primary hotkey started the connect within the same second, and the icon showed connecting. The headphone did not answer and the call-back ended as timed out after about 32 s, as in Stage 2.
+
+**Menu bar icon after launch.** On this Mac the icon took up to about 35 s to appear after a relaunch during this stage. It is not known whether that is the app or the system menu bar; Stage 5 measures launch.

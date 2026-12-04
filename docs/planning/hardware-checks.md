@@ -12,6 +12,8 @@ Mark a check done only after watching it pass on real hardware.
 - [ ] Stage 2: with two paired headphones as favourites, the menu state of each updates when it connects or disconnects outside Beckon (for example from Control Center), without reopening the app. Include a headphone that was already connected when Beckon started, then disconnect it.
 - [ ] Stage 2: calling back a disconnected favourite shows "Connecting…" and the connecting icon, then a tick and the connected icon.
 - [ ] Stage 2: a reachable headphone that fails to connect shows the plain failure message. Note the status code from the log, so the wording for it can be settled.
+- [ ] Stage 3: with Beckon in the background and another app focused, the primary hotkey connects the primary headphone, shown disconnected before and connected after. Record how long it takes.
+- [ ] Stage 3: a favourite's own hotkey connects that headphone while another app is focused.
 
 ## Owner checks
 

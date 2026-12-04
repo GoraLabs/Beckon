@@ -66,6 +66,7 @@ final class FakeBluetoothService: BluetoothService {
 final class InMemoryPreferencesStore: PreferencesStore {
     var favourites: [BluetoothDeviceID]
     var primary: BluetoothDeviceID?
+    var hotkeys: [HotkeyTarget: Hotkey] = [:]
 
     init(favourites: [BluetoothDeviceID] = [], primary: BluetoothDeviceID? = nil) {
         self.favourites = favourites

@@ -28,6 +28,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - sdk: IOBluetooth.framework
+      - sdk: Carbon.framework
+      - sdk: ServiceManagement.framework
 
   Beckon:
     type: application
