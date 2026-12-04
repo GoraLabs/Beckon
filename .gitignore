@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Xcode and Swift
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcresult
+
+# Local, uncommitted signing configuration
+*.local.xcconfig
