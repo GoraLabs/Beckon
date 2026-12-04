@@ -100,7 +100,7 @@ Status 10 is not one of the Bluetooth HCI error codes Beckon maps to "unreachabl
 
 ## What Stage 2 learned
 
-Measured on the same Mac, macOS 27.2, ad hoc signed, again with no headphone near the Mac.
+Measured on the same Mac, macOS 27.2, ad hoc signed.
 
 **Shape.** `CallBackCoordinator` in `BeckonCore` owns the favourites' state, the time limit, the retry and the failure wording. `PreferencesStore` keeps the favourites, in the order they were added, and the primary in `UserDefaults`. `BluetoothService` gained `observeConnections`, which `IOBluetoothService` backs with `registerForConnectNotifications:selector:` and a per-device `registerForDisconnectNotification:selector:`. The connect notification is documented for new connections only, so devices already connected at launch get their disconnect notification registered directly. Registering only reads; it never opens or closes a connection.
 
